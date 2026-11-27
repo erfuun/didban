@@ -1,0 +1,6 @@
+/web/dist/*
+!/web/dist/.gitkeep
+/web/node_modules/
+/deploy/dev/keys/
+*.db*
+/.superpowers/

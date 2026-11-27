@@ -1,0 +1,137 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeFile(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "cfg.json")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const hubBase = `{
+  "listen": "192.168.51.33:8443",
+  "data_dir": "/var/lib/didban",
+  "loki_url": "http://127.0.0.1:3100",
+  "web_tls": {"cert": "/c.pem", "key": "/k.pem"},
+  "pki": {"ca": "/ca.pem", "cert": "/hc.pem", "key": "/hk.pem"},
+  "agents": [%s]
+}`
+
+func hubJSON(agents string) string { return strings.Replace(hubBase, "%s", agents, 1) }
+
+func TestLoadHubAppliesDefaults(t *testing.T) {
+	h, err := LoadHub(writeFile(t, hubJSON(`{"name":"web-1","address":"tcp:10.0.200.42:45880"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(h.AppRoots, []string{"/app/"}) {
+		t.Errorf("AppRoots = %v", h.AppRoots)
+	}
+	if !reflect.DeepEqual(h.GroupAccess500, []string{"scholaratlas-prod"}) {
+		t.Errorf("GroupAccess500 = %v", h.GroupAccess500)
+	}
+	if time.Duration(h.InitialBackfill) != time.Hour {
+		t.Errorf("InitialBackfill = %v", time.Duration(h.InitialBackfill))
+	}
+}
+
+func TestLoadHubParsesDuration(t *testing.T) {
+	body := strings.Replace(hubJSON(""), `"agents": []`, `"initial_backfill": "90m", "agents": []`, 1)
+	h, err := LoadHub(writeFile(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Duration(h.InitialBackfill) != 90*time.Minute {
+		t.Errorf("InitialBackfill = %v", time.Duration(h.InitialBackfill))
+	}
+}
+
+func TestLoadHubRejectsBadAgentAddress(t *testing.T) {
+	_, err := LoadHub(writeFile(t, hubJSON(`{"name":"web-1","address":"http://x"}`)))
+	if err == nil || !strings.Contains(err.Error(), "agents[0].address") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadHubRejectsDuplicateAgentNames(t *testing.T) {
+	_, err := LoadHub(writeFile(t, hubJSON(
+		`{"name":"web-1","address":"tcp:10.0.0.1:1"},{"name":"web-1","address":"tcp:10.0.0.2:1"}`)))
+	if err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadHubRejectsBadAgentName(t *testing.T) {
+	_, err := LoadHub(writeFile(t, hubJSON(`{"name":"Web_1","address":"tcp:10.0.0.1:1"}`)))
+	if err == nil || !strings.Contains(err.Error(), "agents[0].name") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadHubRejectsUnknownField(t *testing.T) {
+	body := strings.Replace(hubJSON(""), `"agents": []`, `"bogus": 1, "agents": []`, 1)
+	if _, err := LoadHub(writeFile(t, body)); err == nil {
+		t.Fatal("expected error for unknown field")
+	}
+}
+
+const agentOK = `{
+  "name": "web-1",
+  "listen": "tcp:10.0.200.42:45880",
+  "docker": true,
+  "tls": {"ca": "/ca.pem", "cert": "/c.pem", "key": "/k.pem"}
+}`
+
+func TestLoadAgentAppliesDefaults(t *testing.T) {
+	a, err := LoadAgent(writeFile(t, agentOK))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ProcRoot != "/proc" {
+		t.Errorf("ProcRoot = %q", a.ProcRoot)
+	}
+}
+
+func TestLoadAgentRequiresTLSFiles(t *testing.T) {
+	body := strings.Replace(agentOK, `"cert": "/c.pem", `, "", 1)
+	_, err := LoadAgent(writeFile(t, body))
+	if err == nil || !strings.Contains(err.Error(), "tls.cert") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestParseAddress(t *testing.T) {
+	cases := []struct {
+		in, network, addr string
+		bad               bool
+	}{
+		{in: "unix:/run/didban/agent.sock", network: "unix", addr: "/run/didban/agent.sock"},
+		{in: "tcp:10.0.200.42:45880", network: "tcp", addr: "10.0.200.42:45880"},
+		{in: "unix:rel", bad: true},
+		{in: "tcp:nohostport", bad: true},
+		{in: "http://x", bad: true},
+		{in: "", bad: true},
+	}
+	for _, c := range cases {
+		n, a, err := ParseAddress(c.in)
+		if c.bad {
+			if err == nil {
+				t.Errorf("%q: expected error", c.in)
+			}
+			continue
+		}
+		if err != nil || n != c.network || a != c.addr {
+			t.Errorf("%q: got (%q,%q,%v)", c.in, n, a, err)
+		}
+	}
+}
