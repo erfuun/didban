@@ -1,0 +1,18 @@
+{
+  "read": "2026-11-20T08:20:01Z",
+  "cpu_stats": {
+    "cpu_usage": {"total_usage": 1200},
+    "system_cpu_usage": 11000,
+    "online_cpus": 4
+  },
+  "precpu_stats": {
+    "cpu_usage": {"total_usage": 1000},
+    "system_cpu_usage": 10000,
+    "online_cpus": 4
+  },
+  "memory_stats": {
+    "usage": 104857600,
+    "limit": 536870912,
+    "stats": {"inactive_file": 4857600}
+  }
+}

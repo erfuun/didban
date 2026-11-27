@@ -1,0 +1,21 @@
+{
+  "Id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "Name": "/afraz-prod-web-1",
+  "RestartCount": 3,
+  "State": {
+    "Status": "running",
+    "Running": true,
+    "StartedAt": "2026-11-20T08:15:30.123456789Z",
+    "Health": {"Status": "healthy", "FailingStreak": 0, "Log": []}
+  },
+  "Config": {
+    "Image": "afraz:0d8d039c982f5b6a7e1c2d3f4a5b6c7d8e9f0a1b",
+    "Env": ["DB_PASSWORD=hunter2", "SECRET_KEY=s3cr3t"],
+    "Labels": {
+      "com.docker.compose.project": "afraz-prod",
+      "com.docker.compose.service": "web",
+      "other.label": "ignored"
+    }
+  },
+  "HostConfig": {"NetworkMode": "default"}
+}
