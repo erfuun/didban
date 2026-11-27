@@ -2,10 +2,15 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"sort"
+	"strings"
+
+	"didban/internal/pki"
 )
 
 // version is injected with -ldflags "-X main.version=...".
@@ -16,6 +21,7 @@ type command func(args []string, stdout, stderr io.Writer) int
 
 // commands is the dispatch table; adding a subcommand is one entry here.
 var commands = map[string]command{
+	"keys":    cmdKeys,
 	"version": cmdVersion,
 }
 
@@ -52,5 +58,49 @@ func usage(w io.Writer) {
 
 func cmdVersion(_ []string, stdout, _ io.Writer) int {
 	fmt.Fprintln(stdout, version)
+	return 0
+}
+
+// agentFlags collects repeated -agent name[=ip] values.
+type agentFlags []pki.AgentSpec
+
+func (a *agentFlags) String() string { return "" }
+
+func (a *agentFlags) Set(v string) error {
+	name, ipStr, hasIP := strings.Cut(v, "=")
+	spec := pki.AgentSpec{Name: name}
+	if hasIP {
+		if spec.IP = net.ParseIP(ipStr); spec.IP == nil {
+			return fmt.Errorf("invalid agent IP %q", ipStr)
+		}
+	}
+	*a = append(*a, spec)
+	return nil
+}
+
+func cmdKeys(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] != "init" {
+		fmt.Fprintln(stderr, "usage: didban keys init -out DIR -hub-ip IP -agent NAME[=IP] ...")
+		return 2
+	}
+	fs := flag.NewFlagSet("keys init", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	out := fs.String("out", "", "output directory for certificates and keys")
+	hubIP := fs.String("hub-ip", "", "hub IP address for the web certificate")
+	var agents agentFlags
+	fs.Var(&agents, "agent", "agent as NAME or NAME=IP (repeatable)")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	ip := net.ParseIP(*hubIP)
+	if *out == "" || ip == nil || len(agents) == 0 {
+		fmt.Fprintln(stderr, "keys init: -out, a valid -hub-ip and at least one -agent are required")
+		return 2
+	}
+	if err := pki.Init(*out, ip, agents); err != nil {
+		fmt.Fprintln(stderr, "keys init:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "wrote CA, hub and %d agent certificates to %s\n", len(agents), *out)
 	return 0
 }
