@@ -2,6 +2,8 @@ package host
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -83,5 +85,29 @@ func TestNetExcludesVirtualInterfaces(t *testing.T) {
 	}
 	if s.NetRxBytes != 1_200_000 || s.NetTxBytes != 600_000 {
 		t.Errorf("net = rx %d tx %d", s.NetRxBytes, s.NetTxBytes)
+	}
+}
+
+func TestReadFailsWhenMountsMissing(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{"stat", "loadavg", "meminfo", "uptime"} {
+		b, err := os.ReadFile(filepath.Join("testdata/proc1", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, f), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "net"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile("testdata/proc1/net/dev")
+	if err := os.WriteFile(filepath.Join(root, "net", "dev"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &Reader{Root: root, Statfs: fakeStatfs}
+	if _, err := r.Read(); err == nil {
+		t.Fatal("Read() succeeded without a mounts file")
 	}
 }

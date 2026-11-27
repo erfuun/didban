@@ -45,7 +45,11 @@ func (r *Reader) Read() (agentapi.HostStats, error) {
 	if err := r.readNet(&s); err != nil {
 		return s, err
 	}
-	s.Disks = r.readDisks()
+	disks, err := r.readDisks()
+	if err != nil {
+		return s, err
+	}
+	s.Disks = disks
 	return s, nil
 }
 
@@ -194,10 +198,10 @@ func (r *Reader) readNet(s *agentapi.HostStats) error {
 // readDisks lists real filesystems from mounts. Bind mounts of the same device
 // (common with Docker data dirs) are reported once, at the first mount point.
 // Mounts whose statfs fails are skipped.
-func (r *Reader) readDisks() []agentapi.Disk {
+func (r *Reader) readDisks() ([]agentapi.Disk, error) {
 	b, err := r.file("mounts")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var disks []agentapi.Disk
 	seen := map[string]bool{}
@@ -214,5 +218,5 @@ func (r *Reader) readDisks() []agentapi.Disk {
 		seen[f[0]] = true
 		disks = append(disks, agentapi.Disk{Mount: f[1], Total: total, Used: total - min(free, total)})
 	}
-	return disks
+	return disks, nil
 }

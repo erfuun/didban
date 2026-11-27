@@ -10,6 +10,10 @@ func Statfs(path string) (total, free uint64, err error) {
 	if err := syscall.Statfs(path, &st); err != nil {
 		return 0, 0, err
 	}
-	bsize := uint64(st.Bsize)
+	// Block counts are in units of Frsize; Bsize is only the preferred I/O size.
+	bsize := uint64(st.Frsize)
+	if bsize == 0 {
+		bsize = uint64(st.Bsize)
+	}
 	return st.Blocks * bsize, st.Bavail * bsize, nil
 }
