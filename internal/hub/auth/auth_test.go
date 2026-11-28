@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -99,6 +100,11 @@ func TestVerifyRejectsMalformedEncoding(t *testing.T) {
 		"$argon2id$v=18$m=65536,t=3,p=2$AAAA$AAAA",
 		"$argon2id$v=19$m=x,t=3,p=2$AAAA$AAAA",
 		"$argon2id$v=19$m=65536,t=3,p=2$!!$AAAA",
+		"$argon2id$v=19x$m=65536,t=3,p=2$UY9OMXaNXngFVtMm2y39FQ$5ZyJEn60bN8s+blE1ldxNxFoGui0JM8whYNQX9aJbNw",
+		"$argon2id$v=19$m=65536,t=3,p=2junk$UY9OMXaNXngFVtMm2y39FQ$5ZyJEn60bN8s+blE1ldxNxFoGui0JM8whYNQX9aJbNw",
+		"$argon2id$v=19$t=3,m=65536,p=2$UY9OMXaNXngFVtMm2y39FQ$5ZyJEn60bN8s+blE1ldxNxFoGui0JM8whYNQX9aJbNw",
+		"$argon2id$v=19$m=65536,t=3,p=2$AAAA$5ZyJEn60bN8s+blE1ldxNxFoGui0JM8whYNQX9aJbNw",
+		"$argon2id$v=19$m=65536,t=3,p=2$UY9OMXaNXngFVtMm2y39FQ$AAAA",
 	} {
 		if _, err := VerifyPassword("whatever-long-pw", enc); err == nil {
 			t.Errorf("expected error for %q", enc)
@@ -345,14 +351,14 @@ func TestLogoutDeletesSessionAndExpiresCookie(t *testing.T) {
 func TestLimiterPrunesAndSuccessClears(t *testing.T) {
 	clk := &clock{t: time.Unix(1000, 0)}
 	l := NewLimiter(2, time.Minute, clk.now)
-	l.Fail("a")
-	l.Fail("b")
+	l.Reserve("a")
+	l.Reserve("b")
 	clk.t = clk.t.Add(2 * time.Minute)
-	l.Fail("c") // pruning drops the expired keys
+	l.Reserve("c") // pruning drops the expired keys
 	if n := l.size(); n != 1 {
 		t.Fatalf("map size %d, want 1", n)
 	}
-	l.Fail("c")
+	l.Reserve("c")
 	if ok, retry := l.Allow("c"); ok || retry <= 0 {
 		t.Fatalf("c should be blocked with a retry delay, got ok=%v retry=%v", ok, retry)
 	}
@@ -376,5 +382,58 @@ func TestSecurityHeadersPresent(t *testing.T) {
 		if got := w.Header().Get(k); got != v {
 			t.Errorf("%s = %q, want %q", k, got, v)
 		}
+	}
+}
+
+func TestDummyHashIsValid(t *testing.T) {
+	if ok, err := VerifyPassword("x", dummyHash); err != nil || ok {
+		t.Fatalf("dummy hash: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestRequireRejectsEmptyStoredCSRF(t *testing.T) {
+	f := newFixture(t, true)
+	raw, enc, err := randomB64()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Store.CreateSession(context.Background(), hashToken(raw), "", f.clk.now()); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/api/x", nil)
+	r.AddCookie(&http.Cookie{Name: "didban_session", Value: enc})
+	w := httptest.NewRecorder()
+	f.m.Require(okHandler).ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("want 403, got %d", w.Code)
+	}
+}
+
+func TestConcurrentBadLoginsAreLimited(t *testing.T) {
+	f := newFixture(t, true)
+	const n = 20
+	codes := make([]int, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			w := httptest.NewRecorder()
+			f.m.Login(w, loginReq("admin", "bad password!!"))
+			codes[i] = w.Code
+		}()
+	}
+	wg.Wait()
+	var unauth, limited int
+	for _, c := range codes {
+		switch c {
+		case http.StatusUnauthorized:
+			unauth++
+		case http.StatusTooManyRequests:
+			limited++
+		}
+	}
+	if unauth != 5 || limited != n-5 {
+		t.Fatalf("got %d x 401, %d x 429; want 5 and %d", unauth, limited, n-5)
 	}
 }

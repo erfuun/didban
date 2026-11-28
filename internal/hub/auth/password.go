@@ -8,8 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -22,6 +22,8 @@ const (
 	argonSaltLen   = 16
 	argonKeyLen    = 32
 	minPasswordLen = 12
+	minSaltLen     = 16
+	minKeyLen      = 16
 )
 
 // ErrPasswordTooShort is returned when a password has fewer than 12 characters.
@@ -53,34 +55,51 @@ func VerifyPassword(pw, encoded string) (bool, error) {
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
 		return false, errBadEncoding
 	}
-	var version int
-	if n, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil || n != 1 || version != argon2.Version {
+	version, ok := strings.CutPrefix(parts[2], "v=")
+	if v, err := strconv.ParseUint(version, 10, 32); !ok || err != nil || v != argon2.Version {
 		return false, errBadEncoding
 	}
-	var mem, iters uint32
-	var threads uint8
-	if n, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &mem, &iters, &threads); err != nil || n != 3 ||
-		mem == 0 || iters == 0 || threads == 0 {
+	mem, iters, threads, ok := parseParams(parts[3])
+	if !ok {
 		return false, errBadEncoding
 	}
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
-	if err != nil || len(salt) == 0 {
+	if err != nil || len(salt) < minSaltLen {
 		return false, errBadEncoding
 	}
 	want, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil || len(want) == 0 {
+	if err != nil || len(want) < minKeyLen {
 		return false, errBadEncoding
 	}
 	got := argon2.IDKey([]byte(pw), salt, iters, mem, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
+// parseParams parses exactly "m=<n>,t=<n>,p=<n>" with non-zero values.
+func parseParams(s string) (mem, iters uint32, threads uint8, ok bool) {
+	fields := strings.Split(s, ",")
+	if len(fields) != 3 {
+		return 0, 0, 0, false
+	}
+	var vals [3]uint64
+	for i, key := range []string{"m=", "t=", "p="} {
+		num, found := strings.CutPrefix(fields[i], key)
+		if !found {
+			return 0, 0, 0, false
+		}
+		bits := 32
+		if key == "p=" {
+			bits = 8
+		}
+		v, err := strconv.ParseUint(num, 10, bits)
+		if err != nil || v == 0 {
+			return 0, 0, 0, false
+		}
+		vals[i] = v
+	}
+	return uint32(vals[0]), uint32(vals[1]), uint8(vals[2]), true
+}
+
 // dummyHash is verified against when there is no real hash to check, so that
 // unknown usernames and an unset password cost the same as a wrong password.
-var dummyHash = sync.OnceValue(func() string {
-	h, err := HashPassword("didban-dummy-password")
-	if err != nil {
-		panic(err) // only possible if the system RNG fails
-	}
-	return h
-})
+const dummyHash = "$argon2id$v=19$m=65536,t=3,p=2$UY9OMXaNXngFVtMm2y39FQ$5ZyJEn60bN8s+blE1ldxNxFoGui0JM8whYNQX9aJbNw"

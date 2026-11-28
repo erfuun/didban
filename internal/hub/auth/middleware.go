@@ -30,7 +30,8 @@ func (m *Manager) Require(next http.Handler) http.Handler {
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(sess.CSRF)) != 1 {
+			// An empty stored token must never match an empty header.
+			if sess.CSRF == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(sess.CSRF)) != 1 {
 				writeError(w, http.StatusForbidden, "csrf")
 				return
 			}

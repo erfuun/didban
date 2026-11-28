@@ -43,6 +43,9 @@ type Manager struct {
 	Limiter *Limiter
 }
 
+// verifySlots caps concurrent password verifications.
+var verifySlots = make(chan struct{}, 2)
+
 type ctxKey struct{}
 
 // SessionFrom returns the session that Require placed in the request context.
@@ -111,13 +114,7 @@ type loginBody struct {
 // Login handles POST /api/login.
 func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	key := clientKey(r)
-	if ok, retry := m.Limiter.Allow(key); !ok {
-		secs := max(1, int(math.Ceil(retry.Seconds())))
-		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		writeError(w, http.StatusTooManyRequests, "rate_limited")
-		return
-	}
-	// Requiring JSON blocks cross-site form posts, which cannot set this type.
+	// Cheap request validation first: malformed requests are not password guesses.
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
 		return
@@ -127,6 +124,14 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	// Reserve counts this attempt atomically before any slow verification, so
+	// concurrent guesses cannot all pass the check before the first failure lands.
+	if ok, retry := m.Limiter.Reserve(key); !ok {
+		secs := max(1, int(math.Ceil(retry.Seconds())))
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
 
@@ -144,14 +149,20 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	userOK := subtle.ConstantTimeCompare([]byte(body.Username), []byte(adminUsername)) == 1
 	verifyAgainst := hash
 	if verifyAgainst == "" || !userOK {
-		verifyAgainst = dummyHash()
+		verifyAgainst = dummyHash
+	}
+	// Bound concurrent argon2 runs (64 MiB each) so a flood cannot exhaust memory.
+	select {
+	case verifySlots <- struct{}{}:
+	case <-r.Context().Done():
+		return
 	}
 	passOK, verr := VerifyPassword(body.Password, verifyAgainst)
+	<-verifySlots
 	if verr != nil {
 		log.Printf("auth: stored admin hash unusable: %v", verr)
 	}
 	if !userOK || hash == "" || verr != nil || !passOK {
-		m.Limiter.Fail(key)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
@@ -200,7 +211,7 @@ func (m *Manager) Me(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"username": adminUsername, "csrf": s.CSRF})
 }
 
-// Limiter limits failed logins per key within a sliding window.
+// Limiter limits login attempts per key within a sliding window.
 type Limiter struct {
 	max    int
 	window time.Duration
@@ -235,20 +246,34 @@ func (l *Limiter) recent(key string, now time.Time) []time.Time {
 func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.check(key, l.now())
+}
+
+// Reserve atomically checks the limit and, when allowed, records an attempt.
+// A successful login calls Clear to forget the attempts.
+func (l *Limiter) Reserve(key string) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	now := l.now()
+	if ok, retry := l.check(key, now); !ok {
+		return false, retry
+	}
+	l.record(key, now)
+	return true, 0
+}
+
+// check reports whether key is under the limit; callers hold l.mu.
+func (l *Limiter) check(key string, now time.Time) (bool, time.Duration) {
 	ts := l.recent(key, now)
 	if len(ts) < l.max {
 		return true, 0
 	}
-	// Access returns once the failure that pushes the count to the limit expires.
+	// Access returns once the attempt that put the count at the limit expires.
 	return false, ts[len(ts)-l.max].Add(l.window).Sub(now)
 }
 
-// Fail records a failed attempt and prunes expired entries of every key so the map stays bounded.
-func (l *Limiter) Fail(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
+// record adds an attempt and prunes expired entries of every key so the map stays bounded.
+func (l *Limiter) record(key string, now time.Time) {
 	for k := range l.failures {
 		l.recent(k, now)
 	}
