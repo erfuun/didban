@@ -34,8 +34,8 @@ type inspectJSON struct {
 	} `json:"Config"`
 }
 
-// statsJSON is the subset of the one-shot stats response needed for CPU and
-// memory figures.
+// statsJSON is the subset of the stats response (stream=false, including the
+// previous sample) needed for CPU and memory figures.
 type statsJSON struct {
 	CPUStats    cpuStatsJSON `json:"cpu_stats"`
 	PreCPUStats cpuStatsJSON `json:"precpu_stats"`

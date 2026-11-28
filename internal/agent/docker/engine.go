@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/moby/moby/client"
@@ -35,7 +36,13 @@ type engine struct {
 	// raw talks to the same daemon connection as cli. Inspect goes through it
 	// instead of cli.ContainerInspect, because the client library would decode
 	// the full response, Config.Env included, into its own types.
-	raw *http.Client
+	raw  *http.Client
+	base string // scheme and placeholder host; the dialer ignores the host
+
+	// apiVersion returns the negotiated API version for raw requests.
+	apiVersion func(ctx context.Context) (string, error)
+	verMu      sync.Mutex
+	verDone    bool
 }
 
 func newEngine() (*engine, error) {
@@ -45,8 +52,9 @@ func newEngine() (*engine, error) {
 		return nil, fmt.Errorf("docker client: %w", err)
 	}
 	dial := cli.Dialer()
-	return &engine{
-		cli: cli,
+	e := &engine{
+		cli:  cli,
+		base: "http://docker",
 		raw: &http.Client{Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				return dial(ctx)
@@ -54,7 +62,25 @@ func newEngine() (*engine, error) {
 			MaxIdleConns:    2,
 			IdleConnTimeout: 30 * time.Second,
 		}},
-	}, nil
+	}
+	e.apiVersion = e.negotiatedVersion
+	return e, nil
+}
+
+// negotiatedVersion makes sure the client has negotiated an API version, then
+// returns it. Raw requests bypass the client's automatic negotiation, so the
+// ping happens here. A failed ping is retried on the next call.
+func (e *engine) negotiatedVersion(ctx context.Context) (string, error) {
+	e.verMu.Lock()
+	defer e.verMu.Unlock()
+	if e.verDone {
+		return e.cli.ClientVersion(), nil
+	}
+	if _, err := e.cli.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true}); err != nil {
+		return "", fmt.Errorf("docker api negotiation: %w", err)
+	}
+	e.verDone = true
+	return e.cli.ClientVersion(), nil
 }
 
 func (e *engine) listIDs(ctx context.Context, all bool) ([]string, error) {
@@ -72,8 +98,12 @@ func (e *engine) listIDs(ctx context.Context, all bool) ([]string, error) {
 // getJSON decodes GET /containers/{id}/json into out, which should be a
 // minimal local struct.
 func (e *engine) getJSON(ctx context.Context, id string, out any) error {
+	ver, err := e.apiVersion(ctx)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		"http://docker/containers/"+url.PathEscape(id)+"/json", nil)
+		e.base+"/v"+ver+"/containers/"+url.PathEscape(id)+"/json", nil)
 	if err != nil {
 		return err
 	}
