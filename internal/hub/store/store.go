@@ -121,3 +121,6 @@ func fromNanos(n int64) time.Time {
 	}
 	return time.Unix(0, n).UTC()
 }
+
+// DefaultPath returns the hub database location inside the data directory.
+func DefaultPath(dataDir string) string { return filepath.Join(dataDir, "didban.db") }

@@ -301,3 +301,9 @@ func TestCursorZeroConnectedAtRoundTrips(t *testing.T) {
 		t.Fatalf("want zero ConnectedAt, got %v", got.ConnectedAt)
 	}
 }
+
+func TestDefaultPath(t *testing.T) {
+	if got, want := DefaultPath("data"), filepath.Join("data", "didban.db"); got != want {
+		t.Fatalf("DefaultPath = %q, want %q", got, want)
+	}
+}
