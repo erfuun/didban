@@ -106,6 +106,18 @@ func (s *Store) applyMigration(ctx context.Context, name, body string) error {
 	return nil
 }
 
-func toNanos(t time.Time) int64 { return t.UnixNano() }
+// toNanos stores the zero time as 0 (UnixNano of a zero time is undefined).
+func toNanos(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixNano()
+}
 
-func fromNanos(n int64) time.Time { return time.Unix(0, n).UTC() }
+// fromNanos reads 0 back as the zero time.
+func fromNanos(n int64) time.Time {
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n).UTC()
+}

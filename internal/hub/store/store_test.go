@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -196,5 +197,107 @@ func TestOutagesFilteredByRange(t *testing.T) {
 	got, err = s.Outages(ctx, "h1", at(10), at(20))
 	if err != nil || len(got) != 0 {
 		t.Fatalf("boundary: %+v, %v", got, err)
+	}
+}
+
+func TestTouchAfterDeleteIsNotFound(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	tok := []byte("t")
+	if err := s.CreateSession(ctx, tok, "c", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteSession(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TouchSession(ctx, tok, now, time.Hour); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}
+
+func TestTouchExactlyIdleIsValid(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	tok := []byte("t")
+	if err := s.CreateSession(ctx, tok, "c", t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TouchSession(ctx, tok, t0.Add(time.Hour), time.Hour); err != nil {
+		t.Fatalf("exactly idle must be valid: %v", err)
+	}
+}
+
+func TestTouchNeverMovesLastSeenBackwards(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	tok := []byte("t")
+	if err := s.CreateSession(ctx, tok, "c", t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TouchSession(ctx, tok, t0.Add(10*time.Minute), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.TouchSession(ctx, tok, t0.Add(5*time.Minute), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sess.LastSeen.Equal(t0.Add(10 * time.Minute)) {
+		t.Fatalf("last_seen moved backwards: %v", sess.LastSeen)
+	}
+}
+
+func TestConcurrentTouchAndDelete(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	tok := []byte("t")
+	if err := s.CreateSession(ctx, tok, "c", now); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_, _ = s.TouchSession(ctx, tok, now, time.Hour)
+				}
+			}
+		}()
+	}
+	time.Sleep(20 * time.Millisecond)
+	if err := s.DeleteSession(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+	// After DeleteSession returns, no touch may succeed.
+	for i := 0; i < 50; i++ {
+		if _, err := s.TouchSession(ctx, tok, now, time.Hour); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("touch after delete: %v", err)
+		}
+	}
+	close(stop)
+	wg.Wait()
+}
+
+func TestCursorZeroConnectedAtRoundTrips(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	if err := s.SaveCursor(ctx, "h", "s", Cursor{Time: time.Unix(5, 7).UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Cursor(ctx, "h", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.ConnectedAt.IsZero() {
+		t.Fatalf("want zero ConnectedAt, got %v", got.ConnectedAt)
 	}
 }

@@ -56,29 +56,29 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash []byte, csrf string
 
 // TouchSession refreshes last_seen and returns the session. A missing session,
 // or one idle for longer than idle, yields ErrNotFound (the expired row is deleted).
+// The check and the refresh are one conditional statement so a concurrent logout
+// or expiry cannot let a dead token authenticate once more.
 func (s *Store) TouchSession(ctx context.Context, tokenHash []byte, now time.Time, idle time.Duration) (Session, error) {
+	cutoff := toNanos(now.Add(-idle))
 	var csrf string
 	var created, last int64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT csrf, created_at, last_seen FROM sessions WHERE token_hash = ?`, tokenHash).
-		Scan(&csrf, &created, &last)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Session{}, ErrNotFound
+		`UPDATE sessions SET last_seen = MAX(last_seen, ?)
+		 WHERE token_hash = ? AND last_seen >= ?
+		 RETURNING csrf, created_at, last_seen`,
+		toNanos(now), tokenHash, cutoff).Scan(&csrf, &created, &last)
+	if err == nil {
+		return Session{CSRF: csrf, CreatedAt: fromNanos(created), LastSeen: fromNanos(last)}, nil
 	}
-	if err != nil {
-		return Session{}, fmt.Errorf("read session: %w", err)
-	}
-	if now.Sub(fromNanos(last)) > idle {
-		if err := s.DeleteSession(ctx, tokenHash); err != nil {
-			return Session{}, err
-		}
-		return Session{}, ErrNotFound
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE sessions SET last_seen = ? WHERE token_hash = ?`, toNanos(now), tokenHash); err != nil {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return Session{}, fmt.Errorf("touch session: %w", err)
 	}
-	return Session{CSRF: csrf, CreatedAt: fromNanos(created), LastSeen: now.UTC()}, nil
+	// Missing or idle too long; only delete if still stale so a concurrent refresh survives.
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM sessions WHERE token_hash = ? AND last_seen < ?`, tokenHash, cutoff); err != nil {
+		return Session{}, fmt.Errorf("expire session: %w", err)
+	}
+	return Session{}, ErrNotFound
 }
 
 // DeleteSession removes a session; deleting a missing one is not an error.
