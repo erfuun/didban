@@ -4,10 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -158,9 +162,135 @@ func TestLogsRejectsBadSince(t *testing.T) {
 
 func TestRejectsPOST(t *testing.T) {
 	h := NewServer("web1", fakeHost{}, nil)
-	for _, p := range []string{"/v1/snapshot", "/v1/info", "/v1/streams", "/v1/logs"} {
-		if rec := get(t, h, http.MethodPost, p); rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("POST %s: status = %d", p, rec.Code)
+	for _, m := range []string{http.MethodPost, http.MethodHead} {
+		for _, p := range []string{"/v1/snapshot", "/v1/info", "/v1/streams", "/v1/logs"} {
+			if rec := get(t, h, m, p); rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("%s %s: status = %d", m, p, rec.Code)
+			}
 		}
 	}
+}
+
+// blockingDocker emits one line, then waits for its context to be cancelled.
+type blockingDocker struct {
+	fakeDocker
+	cancelled chan struct{}
+}
+
+func (b *blockingDocker) Logs(ctx context.Context, _ string, _ time.Time, _ bool) (<-chan agentapi.LogLine, <-chan error) {
+	out := make(chan agentapi.LogLine, 1)
+	errs := make(chan error, 1)
+	out <- agentapi.LogLine{Stream: "stdout", Text: "first"}
+	go func() {
+		<-ctx.Done()
+		close(b.cancelled)
+		close(out)
+		close(errs)
+	}()
+	return out, errs
+}
+
+func TestLogsFlushesEachLineAndCancelsOnDisconnect(t *testing.T) {
+	d := &blockingDocker{
+		fakeDocker: fakeDocker{streams: []agentapi.Stream{{ID: "app"}}},
+		cancelled:  make(chan struct{}),
+	}
+	srv := httptest.NewServer(NewServer("web1", fakeHost{}, d))
+	defer srv.Close()
+	q := url.Values{"stream": {"app"}, "since": {time.Unix(0, 0).UTC().Format(time.RFC3339Nano)}}
+	resp, err := http.Get(srv.URL + "/v1/logs?" + q.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The stream never ends, so the first line only arrives if it was flushed.
+	first := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(resp.Body).ReadString('\n')
+		first <- line
+	}()
+	select {
+	case line := <-first:
+		var l agentapi.LogLine
+		if err := json.Unmarshal([]byte(line), &l); err != nil || l.Text != "first" {
+			t.Fatalf("line %q: %v", line, err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("first line was not flushed")
+	}
+	resp.Body.Close()
+	select {
+	case <-d.cancelled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Logs context was not cancelled after the client left")
+	}
+}
+
+func sockPath(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "dbn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return filepath.Join(dir, "a.sock")
+}
+
+func TestListenReplacesStaleSocket(t *testing.T) {
+	p := sockPath(t)
+	stale, err := net.Listen("unix", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the socket file on disk after the listener is gone.
+	stale.(*net.UnixListener).SetUnlinkOnClose(false)
+	stale.Close()
+	if _, err := os.Lstat(p); err != nil {
+		t.Skip("socket file not left behind on this platform")
+	}
+	ln, err := listen("unix", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if runtime.GOOS == "linux" {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o660 {
+			t.Fatalf("mode = %v", fi.Mode().Perm())
+		}
+	}
+}
+
+func TestListenRefusesRegularFile(t *testing.T) {
+	p := sockPath(t)
+	if err := os.WriteFile(p, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ln, err := listen("unix", p); err == nil {
+		ln.Close()
+		t.Fatal("expected an error")
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "keep" {
+		t.Fatalf("file was touched: %q %v", b, err)
+	}
+}
+
+func TestListenRefusesLiveSocket(t *testing.T) {
+	p := sockPath(t)
+	live, err := net.Listen("unix", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	if ln, err := listen("unix", p); err == nil {
+		ln.Close()
+		t.Fatal("expected an error")
+	}
+	c, err := net.Dial("unix", p)
+	if err != nil {
+		t.Fatalf("live socket was disturbed: %v", err)
+	}
+	c.Close()
 }

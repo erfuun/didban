@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -44,11 +45,24 @@ type server struct {
 func NewServer(name string, hostR HostReader, dockerSrc DockerSource) http.Handler {
 	s := &server{name: name, host: hostR, docker: dockerSrc}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/info", s.info)
-	mux.HandleFunc("GET /v1/snapshot", s.snapshot)
-	mux.HandleFunc("GET /v1/streams", s.streams)
-	mux.HandleFunc("GET /v1/logs", s.logs)
+	mux.HandleFunc("/v1/info", getOnly(s.info))
+	mux.HandleFunc("/v1/snapshot", getOnly(s.snapshot))
+	mux.HandleFunc("/v1/streams", getOnly(s.streams))
+	mux.HandleFunc("/v1/logs", getOnly(s.logs))
 	return mux
+}
+
+// getOnly rejects every method but GET. Method patterns on the mux would also
+// match HEAD, which must not open a Docker log follow.
+func getOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h(w, r)
+	}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -168,8 +182,14 @@ func Listen(address string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
+	return listen(network, addr)
+}
+
+// listen is split from Listen so tests can use native paths, which
+// ParseAddress rejects on Windows.
+func listen(network, addr string) (net.Listener, error) {
 	if network == "unix" {
-		if err := os.Remove(addr); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := removeStaleSocket(addr); err != nil {
 			return nil, err
 		}
 	}
@@ -184,4 +204,25 @@ func Listen(address string) (net.Listener, error) {
 		}
 	}
 	return ln, nil
+}
+
+// removeStaleSocket deletes a leftover unix socket. Anything else at the path
+// is left alone, and so is a socket that still answers: the agent may run as
+// root, so a mistyped path must not destroy files or steal a live listener.
+func removeStaleSocket(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("listen path %s exists and is not a socket", path)
+	}
+	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
+		c.Close()
+		return fmt.Errorf("listen path %s is served by a running process", path)
+	}
+	return os.Remove(path)
 }
