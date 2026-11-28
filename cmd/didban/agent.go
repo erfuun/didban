@@ -1,0 +1,98 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"didban/internal/agent"
+	"didban/internal/agent/docker"
+	"didban/internal/agent/host"
+	"didban/internal/config"
+	"didban/internal/pki"
+)
+
+const (
+	statsInterval   = 15 * time.Second
+	shutdownTimeout = 10 * time.Second
+)
+
+func cmdAgent(args []string, _, stderr io.Writer) int {
+	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	path := fs.String("config", "", "path to the agent config file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *path == "" {
+		fmt.Fprintln(stderr, "usage: didban agent -config PATH")
+		return 2
+	}
+	cfg, err := config.LoadAgent(*path)
+	if err != nil {
+		fmt.Fprintln(stderr, "agent:", err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	if err := runAgent(ctx, cfg); err != nil {
+		fmt.Fprintln(stderr, "agent:", err)
+		return 1
+	}
+	return 0
+}
+
+func runAgent(ctx context.Context, cfg config.Agent) error {
+	tlsCfg, err := pki.ServerTLS(cfg.TLS.CA, cfg.TLS.Cert, cfg.TLS.Key)
+	if err != nil {
+		return err
+	}
+	hostR := &host.Reader{Root: cfg.ProcRoot, Statfs: host.Statfs}
+
+	var dockerSrc agent.DockerSource // stays a nil interface when Docker is disabled
+	if cfg.Docker {
+		src, err := docker.New()
+		if err != nil {
+			return err
+		}
+		dockerSrc = src
+		go src.RunStats(ctx, statsInterval)
+	}
+
+	ln, err := agent.Listen(cfg.Listen)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:   agent.NewServer(cfg.Name, hostR, dockerSrc),
+		TLSConfig: tlsCfg,
+		// No WriteTimeout: log follows are long-lived.
+		ReadHeaderTimeout: 10 * time.Second,
+		// Shutdown cancels in-flight requests, which ends log follows.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.ServeTLS(ln, "", "") }()
+
+	select {
+	case err := <-serveErr:
+		return err
+	case <-ctx.Done():
+	}
+	shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutCtx); err != nil {
+		_ = srv.Close()
+	}
+	if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

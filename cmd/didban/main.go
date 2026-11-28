@@ -21,6 +21,7 @@ type command func(args []string, stdout, stderr io.Writer) int
 
 // commands is the dispatch table; adding a subcommand is one entry here.
 var commands = map[string]command{
+	"agent":   cmdAgent,
 	"keys":    cmdKeys,
 	"version": cmdVersion,
 }
