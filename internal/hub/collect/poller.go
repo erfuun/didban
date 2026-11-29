@@ -12,6 +12,7 @@ import (
 const (
 	defaultInterval = 15 * time.Second
 	pollTimeout     = 10 * time.Second
+	saveTimeout     = 5 * time.Second
 	rollupEvery     = 5 * time.Minute
 )
 
@@ -108,9 +109,9 @@ func (p *Poller) PollOnce(ctx context.Context) {
 }
 
 func (p *Poller) pollAgent(ctx context.Context, a Agent, timeout time.Duration) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	pollCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	snap, err := a.API.Snapshot(ctx)
+	snap, err := a.API.Snapshot(pollCtx)
 	if err != nil {
 		p.State.Fail(a.Name, err, p.now())
 		return
@@ -119,7 +120,11 @@ func (p *Poller) pollAgent(ctx context.Context, a Agent, timeout time.Duration) 
 	at := p.now()
 	snap.Time = at
 	p.State.Set(a.Name, snap, at)
-	if err := p.Store.SaveSnapshot(ctx, a.Name, snap); err != nil {
+	// The save gets its own deadline from the parent ctx so a slow agent
+	// cannot starve it of time.
+	saveCtx, saveCancel := context.WithTimeout(ctx, saveTimeout)
+	defer saveCancel()
+	if err := p.Store.SaveSnapshot(saveCtx, a.Name, snap); err != nil {
 		// Storage trouble does not make the host unreachable.
 		p.logger().Error("save snapshot", "host", a.Name, "err", err)
 	}

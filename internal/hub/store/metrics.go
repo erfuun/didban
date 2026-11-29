@@ -98,14 +98,21 @@ func validRange(from, to time.Time) error {
 	return nil
 }
 
+// useRollups reports whether a range must be served from rollups: it is longer
+// than the raw retention or starts before the raw data that still exists.
+func (s *Store) useRollups(from, to time.Time) bool {
+	return to.Sub(from) > rawRetention || from.Before(s.now().Add(-rawRetention))
+}
+
 // HostSeries returns points with from <= time <= to in ascending order: raw
-// samples when the range is at most 48h, otherwise 5-minute rollup averages.
+// samples when the range is at most 48h and starts within the last 48h,
+// otherwise 5-minute rollup averages.
 func (s *Store) HostSeries(ctx context.Context, host string, from, to time.Time) ([]HostPoint, error) {
 	if err := validRange(from, to); err != nil {
 		return nil, err
 	}
 	query := `SELECT ts, cpu, load1, mem_pct, disk_max FROM host_samples WHERE host = ? AND ts >= ? AND ts <= ? ORDER BY ts`
-	if to.Sub(from) > rawRetention {
+	if s.useRollups(from, to) {
 		query = `SELECT ts, avg_cpu, avg_load1, avg_mem_pct, avg_disk_max FROM host_rollups WHERE host = ? AND ts >= ? AND ts <= ? ORDER BY ts`
 	}
 	rows, err := s.db.QueryContext(ctx, query, host, toNanos(from), toNanos(to))
@@ -132,7 +139,7 @@ func (s *Store) ContainerSeries(ctx context.Context, host, container string, fro
 		return nil, err
 	}
 	query := `SELECT ts, cpu, mem_bytes, restart_count FROM container_samples WHERE host = ? AND container = ? AND ts >= ? AND ts <= ? ORDER BY ts`
-	if to.Sub(from) > rawRetention {
+	if s.useRollups(from, to) {
 		query = `SELECT ts, avg_cpu, avg_mem_bytes, restart_count FROM container_rollups WHERE host = ? AND container = ? AND ts >= ? AND ts <= ? ORDER BY ts`
 	}
 	rows, err := s.db.QueryContext(ctx, query, host, container, toNanos(from), toNanos(to))
@@ -159,7 +166,9 @@ func (s *Store) ContainerSeries(ctx context.Context, host, container string, fro
 // prunes old data. It is idempotent: each window is recomputed from raw
 // samples and upserted, so running it again yields the same rows. Work is
 // bounded to windows from the newest existing rollup (or now-48h) up to the
-// last completed window.
+// last completed window. The newest-rollup lookup lives inside each INSERT so
+// the transaction's first statement is a write: a read-then-write deferred
+// transaction can fail with SQLITE_BUSY_SNAPSHOT, which ignores busy_timeout.
 func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 	w := int64(rollupWindow)
 	end := now.UnixNano() - mod(now.UnixNano(), w)
@@ -176,16 +185,14 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 		{"host_rollups", hostRollupSQL},
 		{"container_rollups", containerRollupSQL},
 	} {
-		var newest int64
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(ts), 0) FROM `+t.table).Scan(&newest); err != nil {
-			return fmt.Errorf("newest ts in %s: %w", t.table, err)
-		}
-		if _, err := tx.ExecContext(ctx, t.query, w, max(newest, floor), end); err != nil {
+		if _, err := tx.ExecContext(ctx, t.query, w, floor, end); err != nil {
 			return fmt.Errorf("rollup into %s: %w", t.table, err)
 		}
 	}
 
-	rawCut := now.Add(-rawRetention).UnixNano()
+	// Prune raw at window granularity: a window starting at floor must keep all
+	// of its samples, or a later recompute would overwrite it with a partial one.
+	rawCut := floor
 	rollCut := now.Add(-rollupKeep).UnixNano()
 	prunes := []struct {
 		sql string
@@ -211,7 +218,8 @@ func mod(a, b int64) int64 { return ((a % b) + b) % b }
 const hostRollupSQL = `
 INSERT INTO host_rollups (host, ts, avg_cpu, max_cpu, avg_load1, max_load1, avg_mem_pct, max_mem_pct, avg_disk_max, max_disk_max)
 SELECT host, ts - ts % ?1 AS w, AVG(cpu), MAX(cpu), AVG(load1), MAX(load1), AVG(mem_pct), MAX(mem_pct), AVG(disk_max), MAX(disk_max)
-FROM host_samples WHERE ts >= ?2 AND ts < ?3 GROUP BY host, w
+FROM host_samples
+WHERE ts >= max(?2, (SELECT COALESCE(MAX(ts), 0) FROM host_rollups)) AND ts < ?3 GROUP BY host, w
 ON CONFLICT (host, ts) DO UPDATE SET
   avg_cpu = excluded.avg_cpu, max_cpu = excluded.max_cpu,
   avg_load1 = excluded.avg_load1, max_load1 = excluded.max_load1,
@@ -221,7 +229,8 @@ ON CONFLICT (host, ts) DO UPDATE SET
 const containerRollupSQL = `
 INSERT INTO container_rollups (host, container, ts, avg_cpu, max_cpu, avg_mem_bytes, max_mem_bytes, restart_count)
 SELECT host, container, ts - ts % ?1 AS w, AVG(cpu), MAX(cpu), AVG(mem_bytes), MAX(mem_bytes), MAX(restart_count)
-FROM container_samples WHERE ts >= ?2 AND ts < ?3 GROUP BY host, container, w
+FROM container_samples
+WHERE ts >= max(?2, (SELECT COALESCE(MAX(ts), 0) FROM container_rollups)) AND ts < ?3 GROUP BY host, container, w
 ON CONFLICT (host, container, ts) DO UPDATE SET
   avg_cpu = excluded.avg_cpu, max_cpu = excluded.max_cpu,
   avg_mem_bytes = excluded.avg_mem_bytes, max_mem_bytes = excluded.max_mem_bytes,

@@ -58,7 +58,8 @@ func newStore(t *testing.T) *store.Store {
 	return s
 }
 
-var hubNow = time.Date(2026, 11, 27, 9, 0, 7, 0, time.UTC)
+// hubNow is near the real clock so the store reads recent data as raw samples.
+var hubNow = time.Now().UTC().Truncate(time.Second)
 
 func newPoller(s MetricsStore, agents ...Agent) *Poller {
 	return &Poller{Agents: agents, Store: s, State: &State{}, Interval: time.Hour, Now: func() time.Time { return hubNow }}
@@ -242,5 +243,29 @@ func TestRunPollsImmediatelyAndStopsOnCancel(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after cancel")
+	}
+}
+
+type deadlineStore struct{ saveErr atomic.Value }
+
+func (d *deadlineStore) SaveSnapshot(ctx context.Context, _ string, _ agentapi.Snapshot) error {
+	d.saveErr.Store(struct{ err error }{ctx.Err()})
+	return nil
+}
+func (d *deadlineStore) Rollup(context.Context, time.Time) error { return nil }
+
+// An agent that answers right at its deadline must still get a usable save context.
+func TestPollerSaveHasOwnDeadline(t *testing.T) {
+	ds := &deadlineStore{}
+	late := &fakeAPI{call: func(ctx context.Context) (agentapi.Snapshot, error) {
+		<-ctx.Done() // answer only after the poll deadline has passed
+		return sampleSnap(), nil
+	}}
+	p := newPoller(ds, Agent{Name: "h1", API: late})
+	p.timeout = 20 * time.Millisecond
+	p.PollOnce(t.Context())
+	got, ok := ds.saveErr.Load().(struct{ err error })
+	if !ok || got.err != nil {
+		t.Fatalf("save ctx error = %+v (called=%v)", got, ok)
 	}
 }

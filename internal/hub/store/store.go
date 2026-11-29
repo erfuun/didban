@@ -26,7 +26,8 @@ var migrationFS embed.FS
 
 // Store wraps the hub database.
 type Store struct {
-	db *sql.DB
+	db  *sql.DB
+	now func() time.Time // injectable clock for tests; used to pick raw vs rollup series
 }
 
 // Open opens (creating if needed) the database at path and applies pending migrations.
@@ -43,7 +44,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, now: time.Now}
 	if err := s.migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err

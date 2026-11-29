@@ -26,6 +26,8 @@ func snapAt(at time.Time, cpu float64) agentapi.Snapshot {
 	}
 }
 
+func setClock(s *Store, at time.Time) { s.now = func() time.Time { return at } }
+
 func count(t *testing.T, s *Store, table string) int {
 	t.Helper()
 	var n int
@@ -37,6 +39,7 @@ func count(t *testing.T, s *Store, table string) int {
 
 func TestSaveSnapshotDerivesValuesAndSkipsStatless(t *testing.T) {
 	s, _ := openTemp(t)
+	setClock(s, base.Add(time.Hour))
 	ctx := context.Background()
 	if err := s.SaveSnapshot(ctx, "h1", snapAt(base, 50)); err != nil {
 		t.Fatal(err)
@@ -55,6 +58,7 @@ func TestSaveSnapshotDerivesValuesAndSkipsStatless(t *testing.T) {
 
 func TestSaveSnapshotNoDisksGivesZeroDiskMax(t *testing.T) {
 	s, _ := openTemp(t)
+	setClock(s, base.Add(time.Hour))
 	sn := snapAt(base, 1)
 	sn.Host.Disks = nil
 	if err := s.SaveSnapshot(context.Background(), "h1", sn); err != nil {
@@ -68,6 +72,7 @@ func TestSaveSnapshotNoDisksGivesZeroDiskMax(t *testing.T) {
 
 func TestContainerSeriesContinuesAcrossRedeploys(t *testing.T) {
 	s, _ := openTemp(t)
+	setClock(s, base.Add(time.Hour))
 	ctx := context.Background()
 	a := snapAt(base, 10)
 	b := snapAt(base.Add(15*time.Second), 20)
@@ -96,6 +101,7 @@ func TestSeriesRejectsEmptyRange(t *testing.T) {
 
 func TestHostSeriesUsesRawWithin48h(t *testing.T) {
 	s, _ := openTemp(t)
+	setClock(s, base.Add(time.Hour))
 	ctx := context.Background()
 	for i := 0; i < 3; i++ {
 		if err := s.SaveSnapshot(ctx, "h1", snapAt(base.Add(time.Duration(i)*15*time.Second), float64(i))); err != nil {
@@ -118,6 +124,7 @@ func TestHostSeriesUsesRawWithin48h(t *testing.T) {
 
 func TestRollupAggregatesAndIsIdempotent(t *testing.T) {
 	s, _ := openTemp(t)
+	setClock(s, base.Add(time.Hour))
 	ctx := context.Background()
 	// Samples at 0, 15s ... 4m45s: cpu 0..19 -> avg 9.5.
 	for i := 0; i < 20; i++ {
@@ -225,12 +232,59 @@ func TestRollupPrunesRawRollupsAndErrorHours(t *testing.T) {
 			t.Errorf("%s rows = %d, want %d", table, n, want)
 		}
 	}
-	// Rollup of the fresh raw sample is not complete yet, so only the seeded
-	// recent row remains in each rollup table.
+	// Exactly two rollup rows remain per table: the seeded recent one and the
+	// freshly aggregated window of the recent raw sample. Nothing older than the cut.
 	for _, table := range []string{"host_rollups", "container_rollups"} {
-		var ts int64
-		if err := s.db.QueryRow(`SELECT ts FROM ` + table).Scan(&ts); err != nil || ts != newRoll {
-			t.Errorf("%s: ts=%d err=%v, want only %d", table, ts, err, newRoll)
+		var stale, total int
+		cut := now.Add(-30 * 24 * time.Hour).UnixNano()
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE ts < ?`, cut).Scan(&stale); err != nil {
+			t.Fatal(err)
 		}
+		total = count(t, s, table)
+		if stale != 0 || total != 2 {
+			t.Errorf("%s: stale=%d total=%d, want 0 and 2", table, stale, total)
+		}
+	}
+}
+
+// A second Rollup in the same window slot must not replace a complete rollup
+// with one recomputed from partly pruned raw samples.
+func TestRollupDoesNotOverwriteCompleteWindowAfterPartialPrune(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	for i := 0; i < 20; i++ {
+		if err := s.SaveSnapshot(ctx, "h1", snapAt(base.Add(time.Duration(i)*15*time.Second), float64(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, now := range []time.Time{base.Add(10 * time.Minute), base.Add(48*time.Hour + 2*time.Minute), base.Add(48*time.Hour + 4*time.Minute)} {
+		if err := s.Rollup(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		var avg float64
+		if err := s.db.QueryRow(`SELECT avg_cpu FROM host_rollups WHERE ts = ?`, base.UnixNano()).Scan(&avg); err != nil || avg != 9.5 {
+			t.Fatalf("at %v: avg=%v err=%v, want 9.5", now, avg, err)
+		}
+	}
+}
+
+func TestSeriesReadsRollupsForOldRangeEvenIfShort(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	setClock(s, base.Add(72*time.Hour))
+	if _, err := s.db.Exec(`INSERT INTO host_rollups VALUES ('h1', ?, 7,7,7,7,7,7,7,7)`, base.UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO container_rollups VALUES ('h1', 'web', ?, 7,7,7,7,2)`, base.UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	from, to := base.Add(-30*time.Minute), base.Add(30*time.Minute)
+	pts, err := s.HostSeries(ctx, "h1", from, to)
+	if err != nil || len(pts) != 1 || pts[0].CPUPercent != 7 {
+		t.Fatalf("host: %+v err=%v", pts, err)
+	}
+	cps, err := s.ContainerSeries(ctx, "h1", "web", from, to)
+	if err != nil || len(cps) != 1 || cps[0].CPUPercent != 7 {
+		t.Fatalf("container: %+v err=%v", cps, err)
 	}
 }
