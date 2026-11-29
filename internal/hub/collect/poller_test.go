@@ -1,0 +1,246 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"didban/internal/agentapi"
+	"didban/internal/hub/store"
+)
+
+var _ MetricsStore = (*store.Store)(nil)
+
+// NewClientAPI must hand back something that satisfies AgentAPI.
+func TestNewClientAPISatisfiesAgentAPI(t *testing.T) {
+	var _ AgentAPI = NewClientAPI(&agentapi.Client{})
+}
+
+type fakeAPI struct {
+	mu   sync.Mutex
+	snap agentapi.Snapshot
+	err  error
+	call func(ctx context.Context) (agentapi.Snapshot, error)
+}
+
+func (f *fakeAPI) Snapshot(ctx context.Context) (agentapi.Snapshot, error) {
+	if f.call != nil {
+		return f.call(ctx)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snap, f.err
+}
+
+func (f *fakeAPI) fail(err error) {
+	f.mu.Lock()
+	f.err = err
+	f.mu.Unlock()
+}
+
+func (f *fakeAPI) Streams(context.Context) ([]agentapi.Stream, error) { return nil, nil }
+func (f *fakeAPI) FollowLogs(context.Context, string, time.Time) (LogStream, error) {
+	return nil, errors.New("not used")
+}
+
+func newStore(t *testing.T) *store.Store {
+	t.Helper()
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+var hubNow = time.Date(2026, 11, 27, 9, 0, 7, 0, time.UTC)
+
+func newPoller(s MetricsStore, agents ...Agent) *Poller {
+	return &Poller{Agents: agents, Store: s, State: &State{}, Interval: time.Hour, Now: func() time.Time { return hubNow }}
+}
+
+func sampleSnap() agentapi.Snapshot {
+	// The agent clock is deliberately far from the hub clock.
+	at := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	return agentapi.Snapshot{
+		Time:       at,
+		Host:       agentapi.HostStats{CPUPercent: 42, MemTotal: 10, MemAvailable: 5},
+		Containers: []agentapi.Container{{ID: "x", Name: "web", CPUPercent: 3, MemBytes: 9, StatsAt: at}},
+	}
+}
+
+func TestPollerStoresSnapshotAndState(t *testing.T) {
+	st := newStore(t)
+	api := &fakeAPI{snap: sampleSnap()}
+	p := newPoller(st, Agent{Name: "h1", API: api})
+	p.PollOnce(t.Context())
+
+	hosts := p.State.Hosts()
+	if len(hosts) != 1 || !hosts[0].Reachable || hosts[0].Snapshot == nil || !hosts[0].LastSeen.Equal(hubNow) || hosts[0].LastError != "" {
+		t.Fatalf("state: %+v", hosts)
+	}
+	pts, err := st.HostSeries(t.Context(), "h1", hubNow.Add(-time.Minute), hubNow.Add(time.Minute))
+	if err != nil || len(pts) != 1 || pts[0].CPUPercent != 42 || !pts[0].Time.Equal(hubNow) {
+		t.Fatalf("host series (hub clock expected): %+v err=%v", pts, err)
+	}
+	cps, err := st.ContainerSeries(t.Context(), "h1", "web", hubNow.Add(-time.Minute), hubNow.Add(time.Minute))
+	if err != nil || len(cps) != 1 || cps[0].MemBytes != 9 {
+		t.Fatalf("container series: %+v err=%v", cps, err)
+	}
+}
+
+func TestPollerMarksAgentUnreachable(t *testing.T) {
+	st := newStore(t)
+	api := &fakeAPI{snap: sampleSnap()}
+	p := newPoller(st, Agent{Name: "h1", API: api})
+	p.PollOnce(t.Context())
+	first := p.State.Hosts()[0].Snapshot
+
+	api.fail(errors.New(strings.Repeat("é", 400)))
+	p.PollOnce(t.Context())
+	h := p.State.Hosts()[0]
+	if h.Reachable || h.Snapshot != first || len([]rune(h.LastError)) != 300 || !h.LastSeen.Equal(hubNow) {
+		t.Fatalf("after failure: %+v", h)
+	}
+
+	api.fail(nil)
+	p.PollOnce(t.Context())
+	if h := p.State.Hosts()[0]; !h.Reachable || h.LastError != "" {
+		t.Fatalf("after recovery: %+v", h)
+	}
+}
+
+func TestPollerOneSlowAgentDoesNotBlockOthers(t *testing.T) {
+	st := newStore(t)
+	fastCalled := make(chan struct{})
+	fast := &fakeAPI{call: func(context.Context) (agentapi.Snapshot, error) {
+		close(fastCalled)
+		return sampleSnap(), nil
+	}}
+	// The slow agent only answers once the fast one was asked, which can only
+	// happen if agents are polled in parallel.
+	slow := &fakeAPI{call: func(ctx context.Context) (agentapi.Snapshot, error) {
+		select {
+		case <-fastCalled:
+			return sampleSnap(), nil
+		case <-ctx.Done():
+			return agentapi.Snapshot{}, ctx.Err()
+		}
+	}}
+	p := newPoller(st, Agent{Name: "a-slow", API: slow}, Agent{Name: "b-fast", API: fast})
+	p.timeout = 5 * time.Second
+	p.PollOnce(t.Context())
+	for _, h := range p.State.Hosts() {
+		if !h.Reachable {
+			t.Fatalf("%s unreachable: %s", h.Name, h.LastError)
+		}
+	}
+}
+
+func TestPollerTimeoutMarksHungAgentUnreachable(t *testing.T) {
+	st := newStore(t)
+	hung := &fakeAPI{call: func(ctx context.Context) (agentapi.Snapshot, error) {
+		<-ctx.Done()
+		return agentapi.Snapshot{}, ctx.Err()
+	}}
+	ok := &fakeAPI{snap: sampleSnap()}
+	p := newPoller(st, Agent{Name: "hung", API: hung}, Agent{Name: "ok", API: ok})
+	p.timeout = 20 * time.Millisecond
+	p.PollOnce(t.Context())
+	hosts := p.State.Hosts()
+	if hosts[0].Name != "hung" || hosts[0].Reachable || hosts[1].Name != "ok" || !hosts[1].Reachable {
+		t.Fatalf("hosts: %+v", hosts)
+	}
+}
+
+type failingStore struct{ saves atomic.Int32 }
+
+func (f *failingStore) SaveSnapshot(context.Context, string, agentapi.Snapshot) error {
+	f.saves.Add(1)
+	return errors.New("disk full")
+}
+func (f *failingStore) Rollup(context.Context, time.Time) error { return nil }
+
+func TestPollerSaveFailureKeepsHostReachable(t *testing.T) {
+	fs := &failingStore{}
+	p := newPoller(fs, Agent{Name: "h1", API: &fakeAPI{snap: sampleSnap()}})
+	p.PollOnce(t.Context())
+	if fs.saves.Load() != 1 || !p.State.Hosts()[0].Reachable {
+		t.Fatalf("saves=%d hosts=%+v", fs.saves.Load(), p.State.Hosts())
+	}
+}
+
+func TestStateListsUnpolledHostsSortedWithoutSnapshot(t *testing.T) {
+	var s State
+	s.Register("zeta")
+	s.Register("alpha")
+	hosts := s.Hosts()
+	if len(hosts) != 2 || hosts[0].Name != "alpha" || hosts[1].Name != "zeta" || hosts[0].Reachable || hosts[0].Snapshot != nil {
+		t.Fatalf("%+v", hosts)
+	}
+}
+
+func TestStateSnapshotIsIsolatedFromCallerMutation(t *testing.T) {
+	var s State
+	snap := sampleSnap()
+	s.Set("h", snap, hubNow)
+	snap.Containers[0].Name = "mutated"
+	if got := s.Hosts()[0].Snapshot.Containers[0].Name; got != "web" {
+		t.Fatalf("state aliased caller slice: %q", got)
+	}
+}
+
+func TestStateConcurrentUse(t *testing.T) {
+	var s State
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				s.Set("h", sampleSnap(), hubNow)
+				s.Fail("h", errors.New("x"), hubNow)
+				_ = s.Hosts()
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+type rollupStore struct {
+	polled  chan struct{}
+	rollups atomic.Int32
+}
+
+func (r *rollupStore) SaveSnapshot(context.Context, string, agentapi.Snapshot) error {
+	select {
+	case r.polled <- struct{}{}:
+	default:
+	}
+	return nil
+}
+func (r *rollupStore) Rollup(context.Context, time.Time) error { r.rollups.Add(1); return nil }
+
+func TestRunPollsImmediatelyAndStopsOnCancel(t *testing.T) {
+	rs := &rollupStore{polled: make(chan struct{}, 1)}
+	p := newPoller(rs, Agent{Name: "h1", API: &fakeAPI{snap: sampleSnap()}})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { p.Run(ctx); close(done) }()
+	select {
+	case <-rs.polled: // first poll happened without waiting for the 1h interval
+	case <-time.After(5 * time.Second):
+		t.Fatal("no immediate poll")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+}
