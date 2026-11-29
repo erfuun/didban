@@ -121,8 +121,9 @@ type LogReader struct {
 	sc   *bufio.Scanner
 }
 
-// FollowLogs opens GET /v1/logs. A zero since omits the parameter. The stream
-// ends with io.EOF when the container stops, or when ctx is cancelled.
+// FollowLogs opens GET /v1/logs. The agent requires since and answers 400
+// without it, so callers pass a non-zero time. The stream ends with io.EOF
+// when the container stops; once ctx is cancelled, Next returns an error.
 func (c *Client) FollowLogs(ctx context.Context, streamID string, since time.Time) (*LogReader, error) {
 	q := url.Values{"stream": {streamID}}
 	if !since.IsZero() {
