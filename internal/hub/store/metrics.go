@@ -51,7 +51,7 @@ func (s *Store) SaveSnapshot(ctx context.Context, host string, snap agentapi.Sna
 	h := snap.Host
 	if _, err := tx.ExecContext(ctx,
 		`INSERT OR REPLACE INTO host_samples (host, ts, cpu, load1, mem_pct, disk_max) VALUES (?, ?, ?, ?, ?, ?)`,
-		host, ts, h.CPUPercent, h.Load1, memUsedPercent(h), diskMaxPercent(h.Disks)); err != nil {
+		host, ts, h.CPUPercent, h.Load1, MemUsedPercent(h), DiskMaxPercent(h.Disks)); err != nil {
 		return fmt.Errorf("insert host sample: %w", err)
 	}
 	for _, c := range snap.Containers {
@@ -70,15 +70,16 @@ func (s *Store) SaveSnapshot(ctx context.Context, host string, snap agentapi.Sna
 	return nil
 }
 
-func memUsedPercent(h agentapi.HostStats) float64 {
+// MemUsedPercent is the share of host memory not available, 0 when unknown.
+func MemUsedPercent(h agentapi.HostStats) float64 {
 	if h.MemTotal == 0 || h.MemAvailable > h.MemTotal {
 		return 0
 	}
 	return float64(h.MemTotal-h.MemAvailable) / float64(h.MemTotal) * 100
 }
 
-// diskMaxPercent is the highest used percent over all disks, 0 when none.
-func diskMaxPercent(disks []agentapi.Disk) float64 {
+// DiskMaxPercent is the highest used percent over all disks, 0 when none.
+func DiskMaxPercent(disks []agentapi.Disk) float64 {
 	var best float64
 	for _, d := range disks {
 		if d.Total == 0 {
