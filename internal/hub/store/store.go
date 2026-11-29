@@ -18,6 +18,9 @@ import (
 // ErrNotFound is returned when a requested row does not exist.
 var ErrNotFound = errors.New("store: not found")
 
+// ErrInvalid is returned when an argument fails validation.
+var ErrInvalid = errors.New("store: invalid argument")
+
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
