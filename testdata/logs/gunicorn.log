@@ -1,0 +1,4 @@
+[2026-11-27 10:00:00 +0000] [57] [CRITICAL] WORKER TIMEOUT (pid:57)
+[2026-11-27 10:00:01 +0000] [1] [ERROR] Worker (pid:57) was sent SIGKILL! Perhaps out of memory?
+172.18.0.5 - - [27/Nov/2026:10:00:02 +0000] "GET /healthz HTTP/1.1" 200 15 "-" "kube-probe/1.29"
+172.18.0.5 - - [27/Nov/2026:10:00:03 +0000] "POST /api/forms/submit/ HTTP/1.1" 500 145 "-" "Mozilla/5.0"

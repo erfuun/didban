@@ -1,0 +1,12 @@
+2026-11-27 10:00:00,123 INFO apps.core.startup Application ready
+2026-11-27 10:00:05,456 ERROR django.request Internal Server Error: /cartable/inbox/
+Traceback (most recent call last):
+  File "/app/.venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/app/apps/cartable/views.py", line 42, in inbox
+    unit = request.session["org_unit"]
+  File "/app/apps/cartable/selectors.py", line 17, in scope_for
+    return context["org_unit"]
+KeyError: 'org_unit'
+2026-11-27 10:00:06,001 WARNING django.security.DisallowedHost Invalid HTTP_HOST header
