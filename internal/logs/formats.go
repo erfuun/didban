@@ -150,3 +150,12 @@ func ParseAccess(text string) (method, path string, status int, ok bool) {
 	status, _ = strconv.Atoi(m[4])
 	return m[2], m[3], status, true
 }
+
+var formatNames = [...]string{"none", "django", "gunicorn", "celery", "access", "nginx-error"}
+
+func (f Format) String() string {
+	if f < 0 || int(f) >= len(formatNames) {
+		return formatNames[0]
+	}
+	return formatNames[f]
+}

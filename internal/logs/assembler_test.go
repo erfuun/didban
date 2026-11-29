@@ -326,3 +326,13 @@ func TestLevelHelpers(t *testing.T) {
 		t.Fatal("String")
 	}
 }
+
+func TestFormatString(t *testing.T) {
+	cases := map[Format]string{FormatNone: "none", FormatDjango: "django", FormatGunicorn: "gunicorn",
+		FormatCelery: "celery", FormatAccess: "access", FormatNginxError: "nginx-error", Format(99): "none"}
+	for f, want := range cases {
+		if got := f.String(); got != want {
+			t.Errorf("Format(%d).String() = %q, want %q", f, got, want)
+		}
+	}
+}
