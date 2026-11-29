@@ -220,6 +220,23 @@ type fakeCursors struct {
 	loadErr error
 	saves   chan store.Cursor
 	outages chan outage
+	gate    chan struct{} // when set, saves wait until it is closed
+}
+
+func (c *fakeCursors) get(stream string) store.Cursor {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cur["risweb/"+stream]
+}
+
+func (c *fakeCursors) drainSaves() {
+	for {
+		select {
+		case <-c.saves:
+		default:
+			return
+		}
+	}
 }
 
 func newFakeCursors() *fakeCursors {
@@ -240,6 +257,12 @@ func (c *fakeCursors) Cursor(_ context.Context, host, stream string) (store.Curs
 }
 
 func (c *fakeCursors) SaveCursor(_ context.Context, host, stream string, cur store.Cursor) error {
+	c.mu.Lock()
+	gate := c.gate
+	c.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
 	c.mu.Lock()
 	c.cur[host+"/"+stream] = cur
 	c.mu.Unlock()
@@ -649,10 +672,151 @@ func TestPullerRunWaitsForFollowersOnCancel(t *testing.T) {
 		t.Fatalf("final flush used a cancelled ctx: %v", e)
 	}
 	saved := recv(t, h.cursors.saves, "final save")
-	if !saved.Time.Equal(lt) || !saved.ConnectedAt.Equal(t0.Add(time.Second)) {
-		t.Fatalf("final save %+v", saved)
+	// A shutdown keeps the last refreshed ConnectedAt so the gap until the
+	// next start is recorded.
+	if !saved.Time.Equal(lt) || !saved.ConnectedAt.Equal(t0) {
+		t.Fatalf("final save %+v, want ConnectedAt kept at %v", saved, t0)
 	}
 	if out := h.log.String(); out != "" {
 		t.Fatalf("unexpected log output on a normal stop: %q", out)
+	}
+}
+
+// R19: an outage means the hub was not following a running stream, so a
+// container that was stopped for hours is not one.
+func TestPullerNoOutageAfterStreamStopped(t *testing.T) {
+	for _, viaEOF := range []bool{false, true} {
+		t.Run(map[bool]string{false: "stopped while followed", true: "EOF then not running"}[viaEOF], func(t *testing.T) {
+			items := make(chan item)
+			agent := newFakeAgent(items)
+			h := newHarness(t, agent)
+			h.start(t)
+			f := recv(t, agent.follows, "follow")
+			deliver(t, f, line(t0.Add(-time.Second), "L1"))
+
+			agent.setStreams(agentapi.Stream{ID: webStream.ID, Running: false})
+			if viaEOF {
+				items <- eof
+				recv(t, h.exited, "follower exit")
+				h.tickers.discover(t)
+			} else {
+				h.tickers.discover(t)
+				recv(t, h.exited, "follower exit")
+			}
+			h.tickers.discover(t) // the previous discovery has finished
+			if cur := h.cursors.get(webStream.ID); cur.Time.IsZero() || !cur.ConnectedAt.IsZero() {
+				t.Fatalf("cursor = %+v, want the position kept and ConnectedAt zero", cur)
+			}
+
+			h.cursors.drainSaves()
+			h.clock.Advance(2 * time.Hour)
+			agent.setStreams(webStream)
+			h.tickers.discover(t)
+			recv(t, agent.follows, "follow after restart")
+			recv(t, h.cursors.saves, "save on reconnect") // written after the outage decision
+			none(t, h.cursors.outages, "outage for a stopped container")
+		})
+	}
+}
+
+func TestPullerRecordsOutageAfterHubRestart(t *testing.T) {
+	items := make(chan item)
+	agent := newFakeAgent(items)
+	h := newHarness(t, agent)
+	h.start(t)
+	f := recv(t, agent.follows, "follow")
+	deliver(t, f, line(t0.Add(-time.Second), "L1"))
+	h.clock.Advance(10 * time.Second)
+	h.stop()
+
+	// A second hub process with the same database, five minutes later.
+	h.clock.Advance(5 * time.Minute)
+	agent2 := newFakeAgent()
+	h2 := newHarness(t, agent2)
+	h2.p.Cursors, h2.cursors = h.cursors, h.cursors
+	h2.p.Now = h.clock.Now
+	h2.start(t)
+	recv(t, agent2.follows, "follow after restart")
+	o := recv(t, h.cursors.outages, "outage")
+	if !o.from.Equal(t0) || !o.to.Equal(t0.Add(5*time.Minute+10*time.Second)) {
+		t.Fatalf("outage = %v..%v, want %v..now", o.from, o.to, t0)
+	}
+}
+
+func TestPullerRecordsOutageAfterAgentError(t *testing.T) {
+	items := make(chan item)
+	agent := newFakeAgent(items)
+	h := newHarness(t, agent)
+	h.start(t)
+	f := recv(t, agent.follows, "follow")
+	deliver(t, f, line(t0.Add(-time.Second), "L1"))
+	h.clock.Advance(10 * time.Second)
+	items <- item{err: errors.New("connection reset")}
+	recv(t, h.exited, "follower exit")
+
+	agent.mu.Lock()
+	agent.streamsErr = errors.New("agent unreachable")
+	agent.mu.Unlock()
+	h.clock.Advance(5 * time.Minute)
+	h.tickers.discover(t)
+	h.tickers.discover(t)
+	none(t, agent.follows, "follow while the agent is unreachable")
+
+	agent.mu.Lock()
+	agent.streamsErr = nil
+	agent.mu.Unlock()
+	h.tickers.discover(t)
+	recv(t, agent.follows, "follow after reconnect")
+	o := recv(t, h.cursors.outages, "outage")
+	if !o.from.Equal(t0) || !o.to.Equal(t0.Add(5*time.Minute+10*time.Second)) {
+		t.Fatalf("outage = %v..%v, want %v..now", o.from, o.to, t0)
+	}
+}
+
+// R20: a follower that is slow to stop must not hold up discovery, and its
+// stream is not followed again until it has fully exited.
+func TestPullerDiscoveryDoesNotWaitForStoppingFollower(t *testing.T) {
+	worker := agentapi.Stream{ID: "afraz-prod-worker-1", Project: "afraz-prod", Service: "worker", Container: "afraz-prod-worker-1", Running: true}
+	jobs := agentapi.Stream{ID: "afraz-prod-jobs-1", Project: "afraz-prod", Service: "jobs", Container: "afraz-prod-jobs-1", Running: true}
+	agent := newFakeAgent()
+	agent.setStreams(webStream, worker)
+	h := newHarness(t, agent)
+	h.start(t)
+	gate := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release) // runs before the harness stop
+
+	follows := map[string]follow{}
+	for range 2 {
+		f := recv(t, agent.follows, "initial follow")
+		follows[f.id] = f
+	}
+	deliver(t, follows[webStream.ID], line(t0.Add(-time.Second), "L1")) // its final save will block
+	h.cursors.mu.Lock()
+	h.cursors.gate = gate
+	h.cursors.mu.Unlock()
+
+	agent.setStreams(worker, jobs)
+	h.tickers.discover(t)
+	if f := recv(t, agent.follows, "follow of the new stream"); f.id != jobs.ID {
+		t.Fatalf("followed %s, want %s", f.id, jobs.ID)
+	}
+	recv(t, follows[webStream.ID].stream.ctx.Done(), "removed follower cancelled")
+
+	agent.setStreams(webStream, worker, jobs)
+	h.clock.Advance(defaultRetryDelay)
+	h.tickers.discover(t)
+	h.tickers.discover(t)
+	none(t, agent.follows, "follow while the previous follower is stopping")
+
+	release()
+	if id := recv(t, h.exited, "follower exit"); id != webStream.ID {
+		t.Fatalf("exited %s, want %s", id, webStream.ID)
+	}
+	h.clock.Advance(defaultRetryDelay)
+	h.tickers.discover(t)
+	if f := recv(t, agent.follows, "re-follow"); f.id != webStream.ID {
+		t.Fatalf("followed %s, want %s", f.id, webStream.ID)
 	}
 }
