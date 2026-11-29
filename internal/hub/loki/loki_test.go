@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -103,7 +104,12 @@ func TestBuildLogQLRejects(t *testing.T) {
 		"bad regex":         func(q *LogQuery) { q.Regex = true; q.Text = "(" },
 		"level unknown":     func(q *LogQuery) { q.Levels = []string{"unknown"} },
 		"level bogus":       func(q *LogQuery) { q.Levels = []string{`error"|x`} },
-		"level uppercase":   func(q *LogQuery) { q.Levels = []string{"ERROR"} },
+		"too many services": func(q *LogQuery) {
+			for i := 0; i < 51; i++ {
+				q.Services = append(q.Services, "svc"+strconv.Itoa(i))
+			}
+		},
+		"level uppercase": func(q *LogQuery) { q.Levels = []string{"ERROR"} },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -465,5 +471,128 @@ func TestQuerierInvalidQueryNeverHitsLoki(t *testing.T) {
 	q.Limit = 6000
 	if _, err := NewQuerier(srv.URL, nil).Query(context.Background(), q); !errors.Is(err, ErrInvalidQuery) || hit {
 		t.Fatalf("err=%v hit=%v", err, hit)
+	}
+}
+
+// hangServer never answers the first `hang` requests, then returns 204.
+func hangServer(t *testing.T, hang int) (*httptest.Server, chan map[string]any) {
+	t.Helper()
+	stop := make(chan struct{})
+	bodies := make(chan map[string]any, 32)
+	var mu sync.Mutex
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		hung := calls <= hang
+		mu.Unlock()
+		if hung {
+			select {
+			case <-r.Context().Done():
+			case <-stop:
+			}
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		bodies <- body
+		w.WriteHeader(204)
+	}))
+	t.Cleanup(func() { close(stop); srv.Close() })
+	return srv, bodies
+}
+
+func TestPusherAttemptTimeoutRetriesAndKeepsEntries(t *testing.T) {
+	srv, bodies := hangServer(t, 1)
+	p := fastPusher(srv.URL, 10)
+	p.attemptTimeout = 50 * time.Millisecond
+	p.Add(Entry{Labels: Labels{Host: "h"}, Time: t0, Line: "kept"})
+	cancel, done := startRun(p)
+	defer func() { cancel(); waitDone(t, done) }()
+	select {
+	case b := <-bodies:
+		if lineCount(b) != 1 {
+			t.Fatalf("lines = %d", lineCount(b))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("hung attempt was never retried")
+	}
+	waitFor(t, func() bool { return p.buffered() == 0 })
+	if p.Dropped() != 0 {
+		t.Fatalf("dropped = %d", p.Dropped())
+	}
+}
+
+func TestPusherFinalFlushGiveUpCountsDropped(t *testing.T) {
+	srv, _ := hangServer(t, 1000)
+	p := fastPusher(srv.URL, 10)
+	p.flushEvery = time.Hour
+	p.finalTimeout = 50 * time.Millisecond
+	p.Add(Entry{Labels: Labels{Host: "h"}, Time: t0, Line: "a"})
+	p.Add(Entry{Labels: Labels{Host: "h"}, Time: t0, Line: "b"})
+	cancel, done := startRun(p)
+	cancel()
+	waitDone(t, done)
+	if p.Dropped() != 2 {
+		t.Fatalf("dropped = %d, want 2", p.Dropped())
+	}
+}
+
+func TestPusherSplitsBatchesByBytes(t *testing.T) {
+	ps := newPushServer(t, 204)
+	p := fastPusher(ps.URL, 100)
+	p.maxBatchBytes = 100
+	for i := 0; i < 5; i++ {
+		p.Add(Entry{Labels: Labels{Host: "h"}, Time: t0.Add(time.Duration(i)), Line: strings.Repeat("x", 40)})
+	}
+	cancel, done := startRun(p)
+	total, posts := 0, 0
+	for total < 5 {
+		n := lineCount(ps.next(t))
+		if n > 2 {
+			t.Fatalf("batch of %d lines exceeds byte cap", n)
+		}
+		total += n
+		posts++
+	}
+	waitFor(t, func() bool { return p.buffered() == 0 })
+	cancel()
+	waitDone(t, done)
+	if posts != 3 {
+		t.Fatalf("posts = %d, want 3", posts)
+	}
+}
+
+func TestQuerierRejectsMalformedValues(t *testing.T) {
+	for name, vals := range map[string]string{
+		"short":  `[["1777629601000000000"]]`,
+		"number": `[[1777629601000000000,"x"]]`,
+		"bad ns": `[["abc","x"]]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := `{"data":{"result":[{"stream":{},"values":` + vals + `}]}}`
+			srv := queryServer(t, 200, body, nil)
+			_, err := NewQuerier(srv.URL, nil).Query(context.Background(), baseQuery())
+			if err == nil || !strings.Contains(err.Error(), "malformed value") {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestQuerierTransportErrorHidesURLAndText(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	base := srv.URL
+	srv.Close()
+	q := baseQuery()
+	q.Text = "secretneedle"
+	_, err := NewQuerier(base, nil).Query(context.Background(), q)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	hostPort := strings.TrimPrefix(base, "http://")
+	if strings.Contains(err.Error(), hostPort) || strings.Contains(err.Error(), "secretneedle") {
+		t.Fatalf("error leaks URL or text: %v", err)
 	}
 }

@@ -21,6 +21,7 @@ const (
 	maxLimit     = 5000
 	maxRange     = 168 * time.Hour
 	maxTextRunes = 200
+	maxServices  = 50
 )
 
 var labelValueRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
@@ -118,6 +119,9 @@ func BuildLogQL(q LogQuery) (string, error) {
 			return "", err
 		}
 		sel = append(sel, "container="+strconv.Quote(q.Container))
+	}
+	if len(q.Services) > maxServices {
+		return "", invalid("at most %d services", maxServices)
 	}
 	if len(q.Services) > 0 {
 		seen := map[string]bool{}

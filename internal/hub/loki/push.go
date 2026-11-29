@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -22,6 +23,8 @@ const (
 	defaultBackoffMin = time.Second
 	defaultBackoffMax = 30 * time.Second
 	defaultFinalFlush = 5 * time.Second
+	defaultAttempt    = 15 * time.Second
+	defaultBatchBytes = 4 << 20 // stays below the default Loki ingestion burst size
 )
 
 // Labels are the Loki stream labels used by the hub.
@@ -57,7 +60,8 @@ type Pusher struct {
 	hc          *http.Client
 	maxBuffered int
 
-	flushEvery, backoffMin, backoffMax, finalTimeout time.Duration
+	flushEvery, backoffMin, backoffMax, finalTimeout, attemptTimeout time.Duration
+	maxBatchBytes                                                    int
 
 	mu      sync.Mutex
 	buf     []Entry
@@ -74,7 +78,8 @@ func NewPusher(baseURL string, hc *http.Client, maxBuffered int) *Pusher {
 	return &Pusher{
 		url: strings.TrimRight(baseURL, "/") + "/loki/api/v1/push", hc: hc, maxBuffered: maxBuffered,
 		flushEvery: defaultFlushEvery, backoffMin: defaultBackoffMin, backoffMax: defaultBackoffMax,
-		finalTimeout: defaultFinalFlush, kick: make(chan struct{}, 1),
+		finalTimeout: defaultFinalFlush, attemptTimeout: defaultAttempt, maxBatchBytes: defaultBatchBytes,
+		kick: make(chan struct{}, 1),
 	}
 }
 
@@ -124,7 +129,16 @@ func (p *Pusher) next() []Entry {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.pending == nil && len(p.buf) > 0 {
-		n := min(batchSize, len(p.buf))
+		// Cut by count and by line bytes so one batch never exceeds what
+		// Loki accepts; a single oversized entry still goes out alone.
+		n, size := 0, 0
+		for n < len(p.buf) && n < batchSize {
+			size += len(p.buf[n].Line)
+			if n > 0 && size > p.maxBatchBytes {
+				break
+			}
+			n++
+		}
 		p.pending = append([]Entry(nil), p.buf[:n]...)
 		p.buf = p.buf[n:]
 	}
@@ -177,6 +191,12 @@ func (p *Pusher) finalFlush() {
 		}
 		retry, err := p.post(ctx, batch)
 		if err != nil && retry {
+			// Giving up: whatever is left will never be delivered.
+			p.mu.Lock()
+			lost := len(p.pending) + len(p.buf)
+			p.pending, p.buf = nil, nil
+			p.mu.Unlock()
+			p.dropped.Add(uint64(lost))
 			return
 		}
 		if err != nil {
@@ -221,6 +241,9 @@ func (p *Pusher) post(ctx context.Context, batch []Entry) (retry bool, err error
 	if err != nil {
 		return false, err
 	}
+	// A silent Loki or proxy must not stall the pipeline: bound every attempt.
+	ctx, cancel := context.WithTimeout(ctx, p.attemptTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.url, bytes.NewReader(body))
 	if err != nil {
 		return false, err
@@ -228,7 +251,7 @@ func (p *Pusher) post(ctx context.Context, batch []Entry) (retry bool, err error
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		return true, fmt.Errorf("loki push: %w", err)
+		return true, fmt.Errorf("loki push: %w", stripURL(err))
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
@@ -241,4 +264,17 @@ func (p *Pusher) post(ctx context.Context, batch []Entry) (retry bool, err error
 		slog.Warn("loki rejected a batch; dropping it", "status", resp.StatusCode, "entries", len(batch))
 		return false, fmt.Errorf("loki push: status %d", resp.StatusCode)
 	}
+}
+
+// stripURL reduces a transport error to a message that is safe to surface.
+// *url.Error and net.OpError embed the internal Loki address and, for
+// queries, the user search text, so only context outcomes are preserved.
+func stripURL(err error) error {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return context.DeadlineExceeded
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	}
+	return errors.New("connection failed")
 }

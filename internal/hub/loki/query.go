@@ -4,6 +4,7 @@ package loki
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 
 // maxResponseBytes caps what the hub will read from one Loki answer.
 const maxResponseBytes = 32 << 20
+
+var errMalformedValue = errors.New("loki: decode response: malformed value")
 
 // Result is one log line returned by a query.
 type Result struct {
@@ -72,7 +75,7 @@ func (c *Querier) Query(ctx context.Context, q LogQuery) ([]Result, error) {
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("loki: query request failed: %w", err)
+		return nil, fmt.Errorf("loki: query request failed: %w", stripURL(err))
 	}
 	defer resp.Body.Close()
 	// The body is never echoed into errors: they can reach API callers.
@@ -99,16 +102,13 @@ func (c *Querier) Query(ctx context.Context, q LogQuery) ([]Result, error) {
 			Container: s.Stream["container"], Source: s.Stream["source"],
 		}
 		for _, v := range s.Values {
-			if len(v) < 2 {
-				continue
-			}
 			var ns, line string
-			if json.Unmarshal(v[0], &ns) != nil || json.Unmarshal(v[1], &line) != nil {
-				continue
+			if len(v) < 2 || json.Unmarshal(v[0], &ns) != nil || json.Unmarshal(v[1], &line) != nil {
+				return nil, errMalformedValue
 			}
 			n, err := strconv.ParseInt(ns, 10, 64)
 			if err != nil {
-				continue
+				return nil, errMalformedValue
 			}
 			out = append(out, Result{
 				Labels: lb, Time: time.Unix(0, n).UTC(), Line: line,
