@@ -227,3 +227,56 @@ func TestNonErrorReturnsFalse(t *testing.T) {
 		t.Fatal("info event must not group")
 	}
 }
+
+func TestCeleryKeyIgnoresWorkerName(t *testing.T) {
+	mk := func(w string) logs.Event {
+		return one(t, []string{"[2026-11-27 10:00:00,123: ERROR/" + w + "] Task app.tasks.send[abc] raised unexpected: Boom"})
+	}
+	a := mustCompute(t, "p", mk("ForkPoolWorker-1"), opt)
+	b := mustCompute(t, "p", mk("ForkPoolWorker-2"), opt)
+	if a.Key != b.Key {
+		t.Fatalf("keys differ: %s vs %s", a.Key, b.Key)
+	}
+}
+
+func TestNginxErrorRule4(t *testing.T) {
+	mk := func(n string) logs.Event {
+		return one(t, []string{"2026/11/27 10:00:00 [error] 7#7: *" + n + " upstream timed out"})
+	}
+	a := mustCompute(t, "p", mk("11"), opt)
+	if b := mustCompute(t, "p", mk("22"), opt); a.Key != b.Key || a.Title != "<n>#<n>: *<n> upstream timed out" {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+func TestMultiLineExceptionMessageKeepsType(t *testing.T) {
+	ev := one(t, django("boom",
+		"Traceback (most recent call last):",
+		`  File "/app/apps/a/x.py", line 2, in f`,
+		"django.db.utils.IntegrityError: duplicate key value",
+		"DETAIL:  Key (a)=(1) already exists.",
+		"LINE 1: INSERT INTO t",
+		"        ^"))
+	fp := mustCompute(t, "p", ev, opt)
+	if want := "django.db.utils.IntegrityError: duplicate key value (apps.a.x:f)"; fp.Title != want {
+		t.Fatalf("title = %q, want %q", fp.Title, want)
+	}
+}
+
+func TestTruncatedSuffixStrippedFromTitle(t *testing.T) {
+	ev := logs.Event{Level: logs.Error, Format: logs.FormatDjango, Lines: django("boom",
+		"Traceback (most recent call last):",
+		`  File "/app/apps/a/x.py", line 2, in f`,
+		"ValueError: long … [truncated]")}
+	if fp := mustCompute(t, "p", ev, opt); fp.Title != "ValueError: long (apps.a.x:f)" {
+		t.Fatalf("title = %q", fp.Title)
+	}
+}
+
+func TestTitleCapAt200Runes(t *testing.T) {
+	ev := one(t, django(strings.Repeat("خطا", 100)))
+	fp := mustCompute(t, "p", ev, opt)
+	if n := utf8.RuneCountInString(fp.Title); n != 200 || !utf8.ValidString(fp.Title) {
+		t.Fatalf("runes=%d valid=%v", n, utf8.ValidString(fp.Title))
+	}
+}

@@ -15,6 +15,7 @@ import (
 const (
 	maxTitleRunes   = 200
 	maxMessageRunes = 120
+	truncatedSuffix = " … [truncated]" // appended by the assembler to over-long lines
 	tracebackHeader = "Traceback (most recent call last):"
 )
 
@@ -91,8 +92,10 @@ func Compute(project string, ev logs.Event, opt Options) (Fingerprint, bool) {
 				fmt.Sprintf("HTTP %d %s %s", status, method, np)), true
 		}
 	}
+	// Celery process names (ForkPoolWorker-N) vary per worker, so they must not
+	// split a group.
 	source := logger
-	if source == "" {
+	if source == "" || ev.Format == logs.FormatCelery {
 		source = ev.Format.String()
 	}
 	norm := NormalizeMessage(msg)
@@ -144,11 +147,11 @@ func tracebackFingerprint(project string, lines []string, roots []string) (Finge
 	return build(keyInput, title+" "+where), true
 }
 
-// exceptionLine returns the last non-indented line after the final frame,
-// skipping the assembler's truncation marker.
+// exceptionLine returns the first non-indented line after the final frame,
+// skipping the assembler's truncation marker. Later non-indented lines belong
+// to a multi-line message (for example a database DETAIL line).
 func exceptionLine(lines []string) (typ, msg string, ok bool) {
-	for i := len(lines) - 1; i >= 0; i-- {
-		l := lines[i]
+	for _, l := range lines {
 		if strings.TrimSpace(l) == "" || l[0] == ' ' || l[0] == '\t' || isTruncationMarker(l) {
 			continue
 		}
@@ -156,7 +159,7 @@ func exceptionLine(lines []string) (typ, msg string, ok bool) {
 		if m == nil {
 			return "", "", false
 		}
-		return m[1], m[2], true
+		return m[1], strings.TrimSuffix(m[2], truncatedSuffix), true
 	}
 	return "", "", false
 }
