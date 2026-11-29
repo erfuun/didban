@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"time"
@@ -65,24 +66,40 @@ func (s *server) errorDetail(w http.ResponseWriter, r *http.Request) {
 
 // sample finds the group's latest occurrence in Loki: same host and
 // container, within a second of SampleTime, with the group's fingerprint.
-// The sample only illustrates the group, so a failed lookup leaves it empty
-// rather than failing the page.
+// The occurrence and its Loki entry share one timestamp, so the lookup reads
+// forward from SampleTime first; reading from a second earlier would let a
+// burst of other lines fill the limit. Only if that finds nothing does it
+// read backward over the second before. The sample only illustrates the
+// group, so a failed lookup leaves it empty rather than failing the page.
 func (s *server) sample(r *http.Request, g store.ErrorGroup) *LogEvent {
 	if g.SampleHost == "" || g.SampleContainer == "" || g.SampleTime.IsZero() {
 		return nil
 	}
-	q := loki.LogQuery{
+	forward := loki.LogQuery{
 		Host: g.SampleHost, Container: g.SampleContainer,
-		From: g.SampleTime.Add(-sampleWindow), To: g.SampleTime.Add(sampleWindow),
+		From: g.SampleTime, To: g.SampleTime.Add(sampleWindow),
 		Limit: sampleLimit, Forward: true,
 	}
-	results, err := s.query(r.Context(), q)
-	if err != nil {
-		if !errors.Is(err, loki.ErrInvalidQuery) && r.Context().Err() == nil {
-			s.Log.Warn("api: error sample lookup", "err", err)
+	backward := forward
+	backward.From, backward.To, backward.Forward = g.SampleTime.Add(-sampleWindow), g.SampleTime, false
+	for _, q := range []loki.LogQuery{forward, backward} {
+		results, err := s.query(r.Context(), q)
+		if err != nil {
+			if !errors.Is(err, loki.ErrInvalidQuery) && r.Context().Err() == nil {
+				s.Log.Warn("api: error sample lookup", "err", err)
+			}
+			return nil
 		}
-		return nil
+		if v := closestMatch(results, g); v != nil {
+			return v
+		}
 	}
+	return nil
+}
+
+// closestMatch returns the result with the group's fingerprint nearest to
+// its sample time.
+func closestMatch(results []loki.Result, g store.ErrorGroup) *LogEvent {
 	var best *loki.Result
 	for i, res := range results {
 		if res.Fingerprint != g.Key {
@@ -123,7 +140,9 @@ func (s *server) errorStatus(w http.ResponseWriter, r *http.Request) {
 	var body statusBody
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&body); err != nil || dec.More() {
+	// A second Decode must hit EOF: dec.More alone accepts a stray "}" or "]".
+	var extra json.RawMessage
+	if err := dec.Decode(&body); err != nil || dec.Decode(&extra) != io.EOF {
 		writeError(w, http.StatusBadRequest, "bad_request")
 		return
 	}

@@ -125,6 +125,34 @@ func TestSessionExpiresAfterIdle(t *testing.T) {
 	}
 }
 
+// SessionActive must never refresh last_seen, or a long-lived reader such as
+// a live tail would keep an idle session alive forever.
+func TestSessionActiveIsReadOnly(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	const idle = 12 * time.Hour
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	tok := []byte("token-hash-active")
+	if err := s.CreateSession(ctx, tok, "csrf", t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		at   time.Time
+		tok  []byte
+		want bool
+	}{
+		{t0.Add(11 * time.Hour), tok, true},
+		{t0.Add(idle), tok, true},
+		{t0.Add(idle + time.Second), tok, false}, // would be true had the 11h check touched it
+		{t0, []byte("other"), false},
+	} {
+		got, err := s.SessionActive(ctx, c.tok, c.at, idle)
+		if err != nil || got != c.want {
+			t.Errorf("SessionActive(%s, %q) = %v, %v; want %v", c.at.Sub(t0), c.tok, got, err, c.want)
+		}
+	}
+}
+
 func TestDeleteSession(t *testing.T) {
 	s, _ := openTemp(t)
 	ctx := context.Background()

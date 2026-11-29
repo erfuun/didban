@@ -33,6 +33,7 @@ type SessionStore interface {
 	CreateSession(ctx context.Context, tokenHash []byte, csrf string, now time.Time) error
 	TouchSession(ctx context.Context, tokenHash []byte, now time.Time, idle time.Duration) (store.Session, error)
 	DeleteSession(ctx context.Context, tokenHash []byte) error
+	SessionActive(ctx context.Context, tokenHash []byte, now time.Time, idle time.Duration) (bool, error)
 }
 
 // Manager serves the login endpoints and the session-checking middleware.
@@ -47,6 +48,9 @@ type Manager struct {
 var verifySlots = make(chan struct{}, 2)
 
 type ctxKey struct{}
+
+// tokenKey holds the session's token hash so long-lived handlers can re-check it.
+type tokenKey struct{}
 
 // SessionFrom returns the session that Require placed in the request context.
 func SessionFrom(ctx context.Context) (store.Session, bool) {
@@ -209,6 +213,18 @@ func (m *Manager) Me(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"username": adminUsername, "csrf": s.CSRF})
+}
+
+// Active re-checks the session that Require admitted for ctx, without
+// refreshing it. Long-lived responses such as live tails call it
+// periodically and stop once the session is logged out or idle. A context
+// that did not pass through Require is never active.
+func (m *Manager) Active(ctx context.Context) (bool, error) {
+	h, ok := ctx.Value(tokenKey{}).([]byte)
+	if !ok {
+		return false, nil
+	}
+	return m.Store.SessionActive(ctx, h, m.Now(), m.Idle)
 }
 
 // Limiter limits login attempts per key within a sliding window.

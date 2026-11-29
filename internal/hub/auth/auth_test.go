@@ -314,6 +314,53 @@ func TestSessionIdleExpiry(t *testing.T) {
 	}
 }
 
+// requestCtx runs a request through Require and returns its handler context.
+func requestCtx(t *testing.T, f *fixture, cookie *http.Cookie) context.Context {
+	t.Helper()
+	var ctx context.Context
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.AddCookie(cookie)
+	f.m.Require(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctx = r.Context()
+	})).ServeHTTP(httptest.NewRecorder(), r)
+	if ctx == nil {
+		t.Fatal("Require rejected the session")
+	}
+	return ctx
+}
+
+func TestActiveRechecksWithoutExtending(t *testing.T) {
+	f := newFixture(t, true)
+	cookie := f.login(t)
+	ctx := requestCtx(t, f, cookie)
+	if ok, err := f.m.Active(ctx); !ok || err != nil {
+		t.Fatalf("fresh session: %v, %v", ok, err)
+	}
+	f.clk.t = f.clk.t.Add(11 * time.Hour)
+	if ok, err := f.m.Active(ctx); !ok || err != nil {
+		t.Fatalf("after 11h: %v, %v", ok, err)
+	}
+	f.clk.t = f.clk.t.Add(time.Hour + time.Second) // 12h+1s after the last touch
+	if ok, err := f.m.Active(ctx); ok || err != nil {
+		t.Fatalf("idle session still active: %v, %v", ok, err)
+	}
+	if ok, _ := f.m.Active(context.Background()); ok {
+		t.Fatal("a context without a session must not be active")
+	}
+}
+
+func TestActiveEndsAtLogout(t *testing.T) {
+	f := newFixture(t, true)
+	cookie := f.login(t)
+	ctx := requestCtx(t, f, cookie)
+	r := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
+	r.AddCookie(cookie)
+	f.m.Logout(httptest.NewRecorder(), r)
+	if ok, err := f.m.Active(ctx); ok || err != nil {
+		t.Fatalf("after logout: %v, %v", ok, err)
+	}
+}
+
 func TestLogoutDeletesSessionAndExpiresCookie(t *testing.T) {
 	f := newFixture(t, true)
 	cookie := f.login(t)

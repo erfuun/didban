@@ -81,6 +81,20 @@ func (s *Store) TouchSession(ctx context.Context, tokenHash []byte, now time.Tim
 	return Session{}, ErrNotFound
 }
 
+// SessionActive reports whether a session exists and has been used within
+// idle of now. Unlike TouchSession it never refreshes last_seen, so a
+// long-lived reader can re-check a session without keeping it alive.
+func (s *Store) SessionActive(ctx context.Context, tokenHash []byte, now time.Time, idle time.Duration) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sessions WHERE token_hash = ? AND last_seen >= ?`,
+		tokenHash, toNanos(now.Add(-idle))).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("check session: %w", err)
+	}
+	return n > 0, nil
+}
+
 // DeleteSession removes a session; deleting a missing one is not an error.
 func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash); err != nil {

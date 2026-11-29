@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -117,8 +118,15 @@ func New(c Config) http.Handler {
 
 	apiH, ui := apiDispatch(api), newStatic(c.UI)
 	return auth.SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The decision uses the cleaned path so that "//api/x", "/./api/x" or
+		// "/api" can never be answered with the SPA index.
+		clean := path.Clean("/" + r.URL.Path)
 		switch {
-		case strings.HasPrefix(r.URL.Path, "/api/"):
+		case clean == "/api" || strings.HasPrefix(clean, "/api/"):
+			if clean != r.URL.Path {
+				writeError(w, http.StatusNotFound, "not_found")
+				return
+			}
 			apiH.ServeHTTP(w, r)
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
 			ui.ServeHTTP(w, r)

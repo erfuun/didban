@@ -259,6 +259,11 @@ func (s *server) liveLogs(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-ping.C:
+			// The session was checked only when the stream opened; re-check it
+			// without refreshing it, and fail closed on a store error.
+			if ok, err := s.Auth.Active(r.Context()); err != nil || !ok {
+				return
+			}
 			if !send(": ping\n\n") {
 				return
 			}

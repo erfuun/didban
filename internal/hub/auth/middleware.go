@@ -36,7 +36,8 @@ func (m *Manager) Require(next http.Handler) http.Handler {
 				return
 			}
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess)))
+		ctx := context.WithValue(r.Context(), ctxKey{}, sess)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, tokenKey{}, h)))
 	})
 }
 

@@ -104,8 +104,10 @@ func (s *server) findApp(project string, now time.Time) (AppView, bool) {
 	return AppView{}, false
 }
 
-// apps groups every known container by Compose project, across hosts. Apps
-// follow the configured order, then unlisted projects by name, then Other.
+// apps groups every known container by Compose project, across hosts. Every
+// configured app is listed, in the configured order, even with no containers
+// (removed, or its host not yet polled): it then shows as down. Unlisted
+// projects follow by name, then Other.
 func (s *server) apps(states []collect.HostState, now time.Time) []AppView {
 	byProject := map[string][]ServiceView{}
 	for _, h := range states {
@@ -118,28 +120,31 @@ func (s *server) apps(states []collect.HostState, now time.Time) []AppView {
 	}
 
 	out := make([]AppView, 0, len(byProject))
-	add := func(project, label string) {
-		if svcs, ok := byProject[project]; ok {
-			out = append(out, appView(project, label, svcs))
-			delete(byProject, project)
+	listed := map[string]bool{}
+	add := func(project, label string, always bool) {
+		svcs, ok := byProject[project]
+		if (!ok && !always) || listed[project] {
+			return
 		}
+		listed[project] = true
+		out = append(out, appView(project, label, svcs))
 	}
 	for _, a := range s.Apps {
 		if a.Project != "" {
-			add(a.Project, a.Label)
+			add(a.Project, a.Label, true)
 		}
 	}
 	var rest []string
 	for p := range byProject {
-		if p != "" {
+		if p != "" && !listed[p] {
 			rest = append(rest, p)
 		}
 	}
 	slices.Sort(rest)
 	for _, p := range rest {
-		add(p, p)
+		add(p, p, false)
 	}
-	add("", otherLabel)
+	add("", otherLabel, false)
 	return out
 }
 
@@ -147,6 +152,9 @@ func appView(project, label string, svcs []ServiceView) AppView {
 	slices.SortFunc(svcs, func(a, b ServiceView) int {
 		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Container, b.Container))
 	})
+	if len(svcs) == 0 {
+		return AppView{Project: project, Label: label, Status: statusDown, Services: []ServiceView{}}
+	}
 	app := AppView{Project: project, Label: label, Status: statusOK, Services: svcs}
 	for _, v := range svcs {
 		app.Status = worse(app.Status, v.Status)

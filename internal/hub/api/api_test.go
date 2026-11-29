@@ -57,7 +57,8 @@ type env struct {
 	state  *collect.State
 	logs   *fakeQuerier
 	live   *live.Fanout[collect.LogEvent]
-	now    time.Time
+	now    time.Time // the clock's start
+	clock  *testClock
 	cookie *http.Cookie
 	csrf   string
 }
@@ -65,6 +66,24 @@ type env struct {
 var testApps = []config.AppLabel{
 	{Project: "afraz-prod", Label: "Afraz"},
 	{Project: "scholaratlas-prod", Label: "ScholarAtlas"},
+}
+
+// testClock is the API and session clock; tests may move it forward.
+type testClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *testClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
 }
 
 // newEnv serves the API over a temp store with one live admin session. The
@@ -77,8 +96,9 @@ func newEnv(t *testing.T, opts ...func(*Config)) *env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	now := time.Now().UTC().Truncate(time.Second)
-	clock := func() time.Time { return now }
-	e := &env{t: t, store: st, state: &collect.State{}, logs: &fakeQuerier{}, live: &live.Fanout[collect.LogEvent]{}, now: now}
+	clk := &testClock{t: now}
+	clock := clk.Now
+	e := &env{t: t, store: st, state: &collect.State{}, logs: &fakeQuerier{}, live: &live.Fanout[collect.LogEvent]{}, now: now, clock: clk}
 	cfg := Config{
 		Store: st, Hosts: e.state, Logs: e.logs, Live: e.live,
 		Auth: NewAuthManager(st, clock), Apps: testApps,
@@ -238,7 +258,8 @@ func TestLoginIsPostOnly(t *testing.T) {
 
 func TestUnknownAPIRouteIsJSON404(t *testing.T) {
 	e := newEnv(t)
-	for _, p := range []string{"/api/nope", "/api/apps", "/api/errors/1/other"} {
+	// Non-canonical spellings of API paths must never reach the SPA index.
+	for _, p := range []string{"/api/nope", "/api/apps", "/api/errors/1/other", "/api", "/api/", "//api/overview", "/./api/overview", "/x/../api/overview"} {
 		resp := e.get(p)
 		if got := decode[apiError](t, resp, http.StatusNotFound); got.Error != "not_found" {
 			t.Errorf("%s: error %q", p, got.Error)
@@ -639,7 +660,7 @@ func TestErrorListAndDetail(t *testing.T) {
 	}
 	q := e.logs.seen()[0]
 	if q.Host != "risweb" || q.Container != "afraz-prod-web-1" ||
-		!q.From.Equal(sampleAt.Add(-time.Second)) || !q.To.Equal(sampleAt.Add(time.Second)) {
+		!q.Forward || !q.From.Equal(sampleAt) || !q.To.Equal(sampleAt.Add(time.Second)) {
 		t.Errorf("sample query = %+v", q)
 	}
 
@@ -682,6 +703,8 @@ func TestErrorStatusRequiresCSRF(t *testing.T) {
 		{path, `{"status":"bogus"}`, "invalid_status", 400},
 		{path, `{"status":"seen","extra":1}`, "bad_request", 400},
 		{path, `{"status":"seen"} {}`, "bad_request", 400},
+		{path, `{"status":"seen"}}`, "bad_request", 400},
+		{path, `{"status":"seen"}]`, "bad_request", 400},
 		{path, `{"status":"` + strings.Repeat("x", 5000) + `"}`, "bad_request", 400},
 		{"/api/errors/99999/status", `{"status":"seen"}`, "not_found", 404},
 		{"/api/errors/x/status", `{"status":"seen"}`, "not_found", 404},
@@ -809,7 +832,7 @@ func TestWireNames(t *testing.T) {
 }
 
 func TestEmptyListsEncodeAsArrays(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, func(c *Config) { c.Apps = nil })
 	for path, want := range map[string]string{
 		"/api/overview":         `{"apps":[],"hosts":[],"topErrors":[]}`,
 		"/api/errors":           `[]`,
@@ -819,5 +842,102 @@ func TestEmptyListsEncodeAsArrays(t *testing.T) {
 		if got := strings.TrimSpace(string(b)); got != want {
 			t.Errorf("%s = %s, want %s", path, got, want)
 		}
+	}
+}
+
+func TestConfiguredAppWithoutContainersIsDown(t *testing.T) {
+	e := newEnv(t)
+	e.state.Register("risweb") // never polled: no snapshot
+	e.state.Set("risdb", hostSnap(container("scholaratlas-prod", "web", "running", "", "")), e.now)
+
+	ov := decode[overviewWire](t, e.get("/api/overview"), http.StatusOK)
+	var got []string
+	for _, a := range ov.Apps {
+		got = append(got, a.Label+":"+a.Status)
+	}
+	if strings.Join(got, " ") != "Afraz:down ScholarAtlas:ok" {
+		t.Errorf("apps = %v, want every configured app", got)
+	}
+	if ov.Apps[0].Services == nil || len(ov.Apps[0].Services) != 0 {
+		t.Errorf("afraz services = %#v, want []", ov.Apps[0].Services)
+	}
+	app := decode[struct {
+		App struct{ Project, Status string }
+	}](t, e.get("/api/apps/afraz-prod"), http.StatusOK)
+	if app.App.Project != "afraz-prod" || app.App.Status != "down" {
+		t.Errorf("app page = %+v", app)
+	}
+	raw, _ := io.ReadAll(e.get("/api/apps/afraz-prod").Body)
+	if !strings.Contains(string(raw), `"services":[]`) {
+		t.Errorf("services must encode as []: %s", raw)
+	}
+	if resp := e.get("/api/apps/afraz-prod/web"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("service of an empty app: status %d, want 404", resp.StatusCode)
+	}
+}
+
+// lokiWindow answers like Loki: lines within [From, To], in the query's
+// direction, cut at Limit.
+func lokiWindow(lines []loki.Result) func(loki.LogQuery) ([]loki.Result, error) {
+	return func(q loki.LogQuery) ([]loki.Result, error) {
+		var out []loki.Result
+		for _, l := range lines {
+			if !l.Time.Before(q.From) && !l.Time.After(q.To) {
+				out = append(out, l)
+			}
+		}
+		slices.SortStableFunc(out, func(a, b loki.Result) int {
+			if q.Forward {
+				return a.Time.Compare(b.Time)
+			}
+			return b.Time.Compare(a.Time)
+		})
+		return out[:min(len(out), q.Limit)], nil
+	}
+}
+
+func TestErrorSampleSurvivesABurst(t *testing.T) {
+	e := newEnv(t)
+	at := e.now.Add(-time.Minute)
+	g, _, err := e.store.RecordError(context.Background(), store.Occurrence{
+		Key: "fp-key", Title: "KeyError: x", Project: "afraz-prod", Service: "web",
+		Host: "risweb", Container: "afraz-prod-web-1", Time: at,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 150 other lines in the half second before the occurrence.
+	var lines []loki.Result
+	for i := range 150 {
+		lines = append(lines, loki.Result{Time: at.Add(-500*time.Millisecond + time.Duration(i)*time.Millisecond), Line: "noise", Fingerprint: "other"})
+	}
+	lines = append(lines, loki.Result{Time: at, Line: "Traceback...", Fingerprint: "fp-key"})
+	e.logs.answer = lokiWindow(lines)
+
+	det := decode[struct{ Sample *eventWire }](t, e.get("/api/errors/"+itoa(g.ID)), http.StatusOK)
+	if det.Sample == nil || det.Sample.Text != "Traceback..." {
+		t.Fatalf("sample = %+v, want the occurrence despite the burst", det.Sample)
+	}
+	for _, q := range e.logs.seen() {
+		if q.From.Before(at.Add(-time.Second)) || q.To.After(at.Add(time.Second)) {
+			t.Errorf("query %+v leaves the ±1s window", q)
+		}
+	}
+}
+
+func TestErrorSampleLooksBackward(t *testing.T) {
+	e := newEnv(t)
+	at := e.now.Add(-time.Minute)
+	g, _, err := e.store.RecordError(context.Background(), store.Occurrence{
+		Key: "fp-key", Title: "t", Project: "afraz-prod", Service: "web",
+		Host: "risweb", Container: "afraz-prod-web-1", Time: at,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.logs.answer = lokiWindow([]loki.Result{{Time: at.Add(-300 * time.Millisecond), Line: "earlier", Fingerprint: "fp-key"}})
+	det := decode[struct{ Sample *eventWire }](t, e.get("/api/errors/"+itoa(g.ID)), http.StatusOK)
+	if det.Sample == nil || det.Sample.Text != "earlier" {
+		t.Fatalf("sample = %+v, want the match from the second before", det.Sample)
 	}
 }

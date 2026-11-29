@@ -132,3 +132,37 @@ func TestLiveFilterMatch(t *testing.T) {
 		}
 	}
 }
+
+// waitClosed fails unless the server ends the stream within a second.
+func waitClosed(t *testing.T, br *bufio.Reader) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, br)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("stream still open after its session ended")
+	}
+}
+
+func TestLiveStreamEndsWithItsSession(t *testing.T) {
+	t.Run("logout", func(t *testing.T) {
+		e := newEnv(t, func(c *Config) { c.PingEvery = 20 * time.Millisecond })
+		_, br := e.openStream("host=risweb")
+		if resp := e.do(http.MethodPost, "/api/logout", ""); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("logout status %d", resp.StatusCode)
+		}
+		waitClosed(t, br)
+	})
+	t.Run("idle expiry", func(t *testing.T) {
+		e := newEnv(t, func(c *Config) { c.PingEvery = 20 * time.Millisecond })
+		_, br := e.openStream("host=risweb")
+		// Pings alone must not keep the session alive.
+		time.Sleep(60 * time.Millisecond)
+		e.clock.Advance(12*time.Hour + time.Second)
+		waitClosed(t, br)
+	})
+}
