@@ -26,13 +26,14 @@ import (
 	"didban/internal/pki"
 )
 
-func TestCheckListenRejectsWildcards(t *testing.T) {
-	for _, addr := range []string{"0.0.0.0:8443", "[::]:8443", "[::0]:8443", ":8443", "192.168.51.33"} {
+func TestCheckListen(t *testing.T) {
+	for _, addr := range []string{"192.168.51.0", "192.168.51.33:", "", "tcp:1.2.3.4:80"} {
 		if err := checkListen(addr); err == nil {
 			t.Errorf("checkListen(%q) = nil, want an error", addr)
 		}
 	}
-	for _, addr := range []string{"192.168.51.33:8443", "127.0.0.1:8443", "[::1]:8443"} {
+	// Wildcards are fine inside the container namespace.
+	for _, addr := range []string{"192.168.51.33:8443", "0.0.0.0:8443", "[::]:8443", ":8443", "[::1]:8443"} {
 		if err := checkListen(addr); err != nil {
 			t.Errorf("checkListen(%q) = %v", addr, err)
 		}
@@ -77,13 +78,13 @@ func TestHubCommandUsageAndConfigErrors(t *testing.T) {
 	if code := run([]string{"hub", "-config", filepath.Join(t.TempDir(), "missing.json")}, &out, &errb); code != 1 {
 		t.Errorf("missing config: exit %d, want 1", code)
 	}
-	path, _ := writeHubConfig(t, "0.0.0.0:8443")
+	path, _ := writeHubConfig(t, "8443")
 	errb.Reset()
 	if code := run([]string{"hub", "-config", path}, &out, &errb); code != 1 {
-		t.Errorf("wildcard listen: exit %d, want 1", code)
+		t.Errorf("listen without a host:port: exit %d, want 1", code)
 	}
-	if !strings.Contains(errb.String(), "wildcard") {
-		t.Errorf("stderr %q does not explain the wildcard refusal", errb.String())
+	if !strings.Contains(errb.String(), "host:port") {
+		t.Errorf("stderr %q does not explain the listen error", errb.String())
 	}
 }
 

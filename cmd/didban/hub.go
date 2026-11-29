@@ -72,18 +72,12 @@ func cmdHub(args []string, _, stderr io.Writer) int {
 	return 0
 }
 
-// checkListen refuses wildcard binds: the hub must listen on one explicit
-// address (192.168.51.33:8443 in production), never on every interface.
+// checkListen requires a host:port with a port. Wildcard hosts are allowed:
+// inside the hub's container the process binds 0.0.0.0, and the compose port
+// publish limits exposure to 192.168.51.33:8443 on the host.
 func checkListen(addr string) error {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
+	if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
 		return fmt.Errorf("listen %q must be host:port", addr)
-	}
-	if host == "" {
-		return fmt.Errorf("listen %q has no host: wildcard binds are refused", addr)
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
-		return fmt.Errorf("listen %q is a wildcard address: bind one explicit IP", addr)
 	}
 	return nil
 }
