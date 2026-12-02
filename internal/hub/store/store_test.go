@@ -335,3 +335,30 @@ func TestDefaultPath(t *testing.T) {
 		t.Fatalf("DefaultPath = %q, want %q", got, want)
 	}
 }
+
+// Changing the password signs every browser out: a stolen or forgotten
+// session must not outlive the credential it was created with.
+func TestSetAdminPasswordRevokesSessions(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	if err := s.SetAdminPassword(ctx, "hash1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{"a", "b"} {
+		if err := s.CreateSession(ctx, []byte(tok), "c", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetAdminPassword(ctx, "hash2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{"a", "b"} {
+		if _, err := s.TouchSession(ctx, []byte(tok), now, time.Hour); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("session %s survived the password change: %v", tok, err)
+		}
+	}
+	if got, err := s.AdminPasswordHash(ctx); err != nil || got != "hash2" {
+		t.Fatalf("hash = %q, %v", got, err)
+	}
+}

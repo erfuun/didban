@@ -17,13 +17,25 @@ type Session struct {
 	LastSeen  time.Time
 }
 
-// SetAdminPassword stores (or replaces) the admin password hash.
+// SetAdminPassword stores (or replaces) the admin password hash and revokes
+// every session in the same transaction, so no session outlives the
+// password it was created with.
 func (s *Store) SetAdminPassword(ctx context.Context, hash string) error {
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("set admin password: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO users (username, password_hash) VALUES (?, ?)
 		 ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash`,
-		adminUsername, hash)
-	if err != nil {
+		adminUsername, hash); err != nil {
+		return fmt.Errorf("set admin password: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions`); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("set admin password: %w", err)
 	}
 	return nil
