@@ -3,6 +3,8 @@ package agent
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -293,4 +296,42 @@ func TestListenRefusesLiveSocket(t *testing.T) {
 		t.Fatalf("live socket was disturbed: %v", err)
 	}
 	c.Close()
+}
+
+// A line at the agent's cap, made only of characters JSON escapes, must still
+// fit the hub client's NDJSON line limit: '<' becomes the 6-byte \u003c and
+// '"' becomes \", so this is the worst case after the envelope is added.
+func TestMaxSizeEscapedLineCrossesTransport(t *testing.T) {
+	text := strings.Repeat(`<<<"`, agentapi.MaxLineText/4)
+	at := time.Date(2026, 11, 27, 9, 0, 0, 123456789, time.UTC)
+	d := &fakeDocker{
+		streams: []agentapi.Stream{{ID: "app"}},
+		lines: []agentapi.LogLine{
+			{Time: at, Stream: "stderr", Text: text},
+			{Time: at.Add(time.Second), Stream: "stdout", Text: "after"},
+		},
+	}
+	srv := httptest.NewTLSServer(NewServer("web1", fakeHost{}, d))
+	defer srv.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	c, err := agentapi.NewClient("tcp:"+srv.Listener.Addr().String(), &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.FollowLogs(t.Context(), "app", time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	l, err := r.Next()
+	if err != nil {
+		t.Fatalf("max-size line: %v", err)
+	}
+	if l.Text != text || !l.Time.Equal(at) || l.Stream != "stderr" {
+		t.Fatalf("decoded line differs: %d bytes, time %v, stream %q", len(l.Text), l.Time, l.Stream)
+	}
+	if l, err := r.Next(); err != nil || l.Text != "after" {
+		t.Fatalf("next line = %q, %v", l.Text, err)
+	}
 }

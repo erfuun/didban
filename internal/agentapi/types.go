@@ -76,6 +76,11 @@ type Stream struct {
 	Running   bool   `json:"running"`
 }
 
+// MaxLineText bounds LogLine.Text in bytes: the agent truncates longer lines.
+// It matches the assembler's line cap, and even fully JSON-escaped (six bytes
+// per byte) a line stays well inside the client's NDJSON line limit.
+const MaxLineText = 64 << 10
+
 // LogLine is one NDJSON line of GET /v1/logs. Stream is "stdout" or "stderr".
 type LogLine struct {
 	Time   time.Time `json:"time"`

@@ -6,14 +6,22 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
 
 	"didban/internal/agentapi"
 )
 
-// maxLineBytes bounds one log line; the rest of a longer line is dropped.
-const maxLineBytes = 1 << 20
+// maxLineBytes bounds one raw log line, timestamp included; the rest of a
+// longer line is dropped. JSON escaping can grow the text sixfold on the wire
+// ('<' becomes a six-byte unicode escape), and the hub's NDJSON line limit
+// allows for that.
+const maxLineBytes = agentapi.MaxLineText
+
+// truncatedMarker ends a cut line. It matches the assembler's marker, so the
+// error grouper strips it the same way and the assembler does not cut again.
+const truncatedMarker = " … [truncated]"
 
 // demuxLines reads Docker's log stream (multiplexed unless the container has
 // a TTY), splits it into timestamped lines and sends them to out.
@@ -51,22 +59,29 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	n := len(p)
 	for len(p) > 0 {
 		i := bytes.IndexByte(p, '\n')
-		if i < 0 {
-			if !w.skipRest {
-				w.buf = append(w.buf, p...)
-				if len(w.buf) > maxLineBytes {
-					if err := w.emit(w.buf[:maxLineBytes]); err != nil {
-						return 0, err
-					}
-					w.buf = w.buf[:0]
-					w.skipRest = true
+		chunk := p
+		if i >= 0 {
+			chunk = p[:i]
+		}
+		if !w.skipRest {
+			// A line that reaches the cap is emitted at once, cut, and the
+			// rest of it up to the newline is dropped.
+			if room := maxLineBytes - len(w.buf); len(chunk) > room {
+				w.buf = append(w.buf, chunk[:room]...)
+				if err := w.emit(w.buf, true); err != nil {
+					return 0, err
 				}
+				w.buf = w.buf[:0]
+				w.skipRest = true
+			} else {
+				w.buf = append(w.buf, chunk...)
 			}
+		}
+		if i < 0 {
 			break
 		}
 		if !w.skipRest {
-			w.buf = append(w.buf, p[:i]...)
-			if err := w.emit(w.buf); err != nil {
+			if err := w.emit(w.buf, false); err != nil {
 				return 0, err
 			}
 		}
@@ -82,19 +97,38 @@ func (w *lineWriter) flush() error {
 	if len(w.buf) == 0 {
 		return nil
 	}
-	err := w.emit(w.buf)
+	err := w.emit(w.buf, false)
 	w.buf = w.buf[:0]
 	return err
 }
 
-func (w *lineWriter) emit(line []byte) error {
-	l := parseLine(w.stream, strings.TrimSuffix(string(line), "\r"))
+// emit sends one line. A cut line is shortened on a rune boundary so that
+// its text plus the marker stays within maxLineBytes.
+func (w *lineWriter) emit(line []byte, cut bool) error {
+	var l agentapi.LogLine
+	if cut {
+		l = parseLine(w.stream, string(cutAtRune(line, maxLineBytes-len(truncatedMarker))))
+		l.Text += truncatedMarker
+	} else {
+		l = parseLine(w.stream, strings.TrimSuffix(string(line), "\r"))
+	}
 	select {
 	case w.out <- l:
 		return nil
 	case <-w.ctx.Done():
 		return w.ctx.Err()
 	}
+}
+
+// cutAtRune returns at most n bytes of b without splitting a UTF-8 sequence.
+func cutAtRune(b []byte, n int) []byte {
+	if len(b) <= n {
+		return b
+	}
+	for n > 0 && !utf8.RuneStart(b[n]) {
+		n--
+	}
+	return b[:n]
 }
 
 // parseLine splits "<RFC3339Nano timestamp> <text>". A line without a

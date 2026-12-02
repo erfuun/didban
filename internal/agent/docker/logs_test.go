@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"didban/internal/agentapi"
 )
@@ -64,5 +66,58 @@ func TestDemuxLinesNoTrailingBlank(t *testing.T) {
 	frame(&buf, 1, "2026-11-20T08:00:00Z a\n")
 	if lines := collect(t, buf.Bytes(), false); len(lines) != 1 {
 		t.Fatalf("lines = %+v", lines)
+	}
+}
+
+// One frame can carry a whole huge line plus its newline, so the cap must
+// hold on that path too, not only while a line is still open.
+func TestDemuxLinesCapsLongLineInOneFrame(t *testing.T) {
+	const ts = "2026-11-20T08:00:00Z "
+	var buf bytes.Buffer
+	frame(&buf, 1, ts+strings.Repeat("<", 2<<20)+"\n"+ts+"after\n")
+
+	lines := collect(t, buf.Bytes(), false)
+	if len(lines) != 2 {
+		t.Fatalf("got %d lines", len(lines))
+	}
+	got := lines[0].Text
+	if len(got) > agentapi.MaxLineText || !strings.HasSuffix(got, truncatedMarker) || lines[0].Time.IsZero() {
+		t.Fatalf("long line: %d bytes, marker %v, time %v", len(got), strings.HasSuffix(got, truncatedMarker), lines[0].Time)
+	}
+	if lines[1].Text != "after" {
+		t.Fatalf("line after the long one = %q", lines[1].Text)
+	}
+}
+
+func TestDemuxLinesCapsLongLineAcrossFrames(t *testing.T) {
+	const ts = "2026-11-20T08:00:00Z "
+	var buf bytes.Buffer
+	frame(&buf, 2, ts+strings.Repeat("x", agentapi.MaxLineText))
+	frame(&buf, 2, strings.Repeat("y", 1000)+"\n")
+	frame(&buf, 2, ts+"after\n")
+
+	lines := collect(t, buf.Bytes(), false)
+	if len(lines) != 2 || len(lines[0].Text) > agentapi.MaxLineText ||
+		!strings.HasSuffix(lines[0].Text, truncatedMarker) || lines[1].Text != "after" {
+		t.Fatalf("lines = %d, first %d bytes", len(lines), len(lines[0].Text))
+	}
+}
+
+// The cut must not split a multi-byte rune.
+func TestDemuxLinesCutsOnRuneBoundary(t *testing.T) {
+	const ts = "2026-11-20T08:00:00Z "
+	cut := agentapi.MaxLineText - len(truncatedMarker)
+	// The 3-byte rune starts one byte before the cut.
+	raw := ts + strings.Repeat("a", cut-1-len(ts)) + "€" + strings.Repeat("b", 4096)
+	var buf bytes.Buffer
+	frame(&buf, 1, raw+"\n")
+
+	lines := collect(t, buf.Bytes(), false)
+	got := lines[0].Text
+	if !utf8.ValidString(got) {
+		t.Fatal("truncated text is not valid UTF-8")
+	}
+	if want := strings.Repeat("a", cut-1-len(ts)) + truncatedMarker; got != want {
+		t.Fatalf("text = %d bytes ending %q, want %d bytes", len(got), got[len(got)-20:], len(want))
 	}
 }
