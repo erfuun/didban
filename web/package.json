@@ -1,0 +1,28 @@
+{
+  "name": "didban-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "clean": "bun scripts/clean.ts",
+    "build": "bun run clean && bun build ./index.html --outdir dist --minify --sourcemap=linked --public-path=/ --entry-naming=[dir]/[name].[ext] --chunk-naming=assets/[name]-[hash].[ext] --asset-naming=assets/[name]-[hash].[ext] && bun scripts/check-dist.ts",
+    "dev": "bun build ./index.html --outdir dist --watch --chunk-naming=assets/[name]-[hash].[ext] --asset-naming=assets/[name]-[hash].[ext]",
+    "test": "bun test",
+    "typecheck": "bun check",
+    "lint": "oxlint src",
+    "fmt": "bun fmt src"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-router": "^1.170.46",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "uplot": "^1.6.32"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "oxlint": "^1.95.0",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,108 @@
+import {
+  Link,
+  Outlet,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
+import { getMe } from "./api/client";
+import { Layout } from "./components/Layout";
+import { copy, describeError } from "./copy";
+import { Login } from "./pages/Login";
+import { Placeholder } from "./pages/Placeholder";
+
+function NotFound() {
+  return (
+    <section>
+      <h1>{copy.notFound.title}</h1>
+      <p className="muted">{copy.notFound.body}</p>
+      <Link to="/">{copy.notFound.back}</Link>
+    </section>
+  );
+}
+
+function RouteError({ error }: { error: unknown }) {
+  return (
+    <section role="alert">
+      <p className="form-error">{describeError(error)}</p>
+    </section>
+  );
+}
+
+const rootRoute = createRootRoute({ component: Outlet });
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  component: Login,
+});
+
+// Everything except /login needs a session. A missing session redirects to /login
+// from inside the API client; this only stops the shell from rendering meanwhile.
+const shellRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "shell",
+  beforeLoad: async () => {
+    await getMe();
+  },
+  component: Layout,
+  errorComponent: RouteError,
+});
+
+const page = (title: string) => () => <Placeholder title={title} />;
+
+const routes = [
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/",
+    component: page(copy.placeholder.overview),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/apps/$project",
+    component: page(copy.placeholder.app),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/apps/$project/$service",
+    component: page(copy.placeholder.service),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/logs",
+    component: page(copy.placeholder.logs),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/errors",
+    component: page(copy.placeholder.errors),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/errors/$id",
+    component: page(copy.placeholder.errorDetail),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/hosts/$host",
+    component: page(copy.placeholder.host),
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "$",
+    component: NotFound,
+  }),
+];
+
+const routeTree = rootRoute.addChildren([
+  loginRoute,
+  shellRoute.addChildren(routes),
+]);
+
+export const router = createRouter({ routeTree, defaultPreload: "intent" });
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
