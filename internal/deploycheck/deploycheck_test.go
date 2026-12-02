@@ -33,11 +33,8 @@ func TestComposePublishesOnlyOnExplicitHostIP(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", c.file, err)
 		}
-		if len(ports["hub"]) != 1 {
-			t.Errorf("%s: hub must publish exactly one port, got %v", c.file, ports["hub"])
-		}
-		if p, ok := ports["loki"]; !ok || len(p) != 0 {
-			t.Errorf("%s: loki must exist and publish no ports, got %v (present=%v)", c.file, p, ok)
+		for _, problem := range checkPublishRules(ports) {
+			t.Errorf("%s: %s", c.file, problem)
 		}
 	}
 }

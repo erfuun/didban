@@ -12,11 +12,19 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var envRE = regexp.MustCompile(`\$\{[^}]*\}`)
-
 // Keys whose spelling must be exact; a near-miss ("Ports") is rejected because
 // compose may or may not honour it and this guard must not guess.
-var guardedKeys = []string{"ports", "network_mode", "pid", "ipc", "extends"}
+var guardedKeys = []string{"ports", "network_mode", "pid", "ipc", "uts", "cgroup", "userns_mode", "networks", "extends"}
+
+// namespaceKeys must never share the host (or another container) namespace.
+var namespaceKeys = map[string]bool{"network_mode": true, "pid": true, "ipc": true, "uts": true, "cgroup": true, "userns_mode": true}
+
+// Host port: digits, ${NAME} or ${NAME:-digits} (the last two dev only).
+// Container port: digits with optional protocol. Unbraced $NAME never matches.
+var (
+	prodPortRE = regexp.MustCompile(`^\d+:\d+(/(tcp|udp))?$`)
+	devPortRE  = regexp.MustCompile(`^(\d+|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$\{[A-Za-z_][A-Za-z0-9_]*:-\d+\}):\d+(/(tcp|udp))?$`)
+)
 
 // checkCompose parses a compose file with a real YAML parser and enforces the
 // exposure rules. It fails closed: anything it does not understand is an
@@ -42,10 +50,12 @@ func checkCompose(content, wantIP string, allowVarPort bool) (map[string][]strin
 	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 
 	walkRejectingIndirection(&doc, fail)
+	walkRejectingDuplicateKeys(&doc, fail)
 
 	ports := map[string][]string{}
 	top := doc.Content[0]
 	var services *yaml.Node
+	declared := map[string]bool{"default": true} // the implicit default network
 	for i := 0; i+1 < len(top.Content); i += 2 {
 		key, val := top.Content[i], top.Content[i+1]
 		switch {
@@ -53,6 +63,8 @@ func checkCompose(content, wantIP string, allowVarPort bool) (map[string][]strin
 			fail("line %d: top-level key must be a scalar", key.Line)
 		case key.Value == "services":
 			services = val
+		case key.Value == "networks":
+			checkTopNetworks(val, declared, fail)
 		case key.Value == "name" || key.Value == "volumes" || key.Value == "networks" || strings.HasPrefix(key.Value, "x-"):
 		default:
 			fail("line %d: top-level key %q is not allowed", key.Line, key.Value)
@@ -80,13 +92,17 @@ func checkCompose(content, wantIP string, allowVarPort bool) (map[string][]strin
 					fail("service %s: key %q must be spelled %q", name, key.Value, g)
 				}
 			}
-			switch key.Value {
-			case "extends":
-				fail("service %s: extends hides settings from this check", name)
-			case "network_mode", "pid", "ipc":
+			if namespaceKeys[key.Value] {
 				if msg := namespaceProblem(val); msg != "" {
 					fail("service %s: %s: %s", name, key.Value, msg)
 				}
+				continue
+			}
+			switch key.Value {
+			case "extends":
+				fail("service %s: extends hides settings from this check", name)
+			case "networks":
+				checkServiceNetworks(name, val, declared, fail)
 			case "ports":
 				entries, err := portEntries(val)
 				if err != nil {
@@ -123,6 +139,86 @@ func walkRejectingIndirection(n *yaml.Node, fail func(string, ...any)) {
 	}
 }
 
+// walkRejectingDuplicateKeys rejects a key repeated within one mapping, since
+// compose and this guard could disagree about which occurrence wins.
+func walkRejectingDuplicateKeys(n *yaml.Node, fail func(string, ...any)) {
+	if n.Kind == yaml.MappingNode {
+		seen := map[string]bool{}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := n.Content[i]
+			if seen[k.Value] {
+				fail("line %d: duplicate key %q", k.Line, k.Value)
+			}
+			seen[k.Value] = true
+		}
+	}
+	for _, c := range n.Content {
+		walkRejectingDuplicateKeys(c, fail)
+	}
+}
+
+// checkTopNetworks accepts only plain bridge networks created by compose. An
+// external or renamed network, or a non-bridge driver, could attach services to
+// the host network without any per-service setting.
+func checkTopNetworks(v *yaml.Node, declared map[string]bool, fail func(string, ...any)) {
+	if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
+		return
+	}
+	if v.Kind != yaml.MappingNode {
+		fail("line %d: networks must be a mapping", v.Line)
+		return
+	}
+	for i := 0; i+1 < len(v.Content); i += 2 {
+		k, val := v.Content[i], v.Content[i+1]
+		switch k.Value {
+		case "host", "none", "bridge":
+			fail("line %d: network named %q is not allowed", k.Line, k.Value)
+			continue
+		}
+		declared[k.Value] = true
+		if val.Kind == yaml.ScalarNode && val.Tag == "!!null" {
+			continue
+		}
+		if val.Kind != yaml.MappingNode {
+			fail("line %d: network %q must be a mapping", k.Line, k.Value)
+			continue
+		}
+		for j := 0; j+1 < len(val.Content); j += 2 {
+			pk, pv := val.Content[j], val.Content[j+1]
+			switch pk.Value {
+			case "external", "name":
+				fail("line %d: network %q: %s is not allowed", pk.Line, k.Value, pk.Value)
+			case "driver":
+				if pv.Kind != yaml.ScalarNode || pv.Value != "bridge" {
+					fail("line %d: network %q: driver must be bridge", pk.Line, k.Value)
+				}
+			}
+		}
+	}
+}
+
+// checkServiceNetworks allows only networks declared (and accepted) at the top
+// level, or the implicit default.
+func checkServiceNetworks(service string, v *yaml.Node, declared map[string]bool, fail func(string, ...any)) {
+	var names []*yaml.Node
+	switch v.Kind {
+	case yaml.SequenceNode:
+		names = v.Content
+	case yaml.MappingNode:
+		for i := 0; i < len(v.Content); i += 2 {
+			names = append(names, v.Content[i])
+		}
+	default:
+		fail("service %s: networks must be a list or a mapping", service)
+		return
+	}
+	for _, n := range names {
+		if n.Kind != yaml.ScalarNode || !declared[n.Value] {
+			fail("line %d: service %s: network %q is not declared at the top level", n.Line, service, n.Value)
+		}
+	}
+}
+
 // namespaceProblem explains why a network_mode/pid/ipc value shares a host or
 // other-container namespace, or may do so after interpolation.
 func namespaceProblem(v *yaml.Node) string {
@@ -131,7 +227,7 @@ func namespaceProblem(v *yaml.Node) string {
 	}
 	val := strings.TrimSpace(v.Value)
 	switch {
-	case strings.Contains(val, "${") || strings.Contains(val, "$"):
+	case strings.Contains(val, "$"):
 		return "interpolation is not allowed"
 	case val == "host":
 		return "shares the host namespace"
@@ -162,31 +258,45 @@ func checkBinding(entry, wantIP string, allowVarPort bool) string {
 	if !strings.HasPrefix(entry, wantIP+":") {
 		return fmt.Sprintf("%q must start with literal host IP %s:", entry, wantIP)
 	}
-	rest := strings.TrimPrefix(entry, wantIP+":")
-	if !allowVarPort && strings.Contains(rest, "$") {
-		return fmt.Sprintf("%q: interpolation is not allowed", entry)
+	re := prodPortRE
+	if allowVarPort {
+		re = devPortRE
 	}
-	// A ${VAR:-default} substitution has colons of its own.
-	if parts := strings.Split(envRE.ReplaceAllString(rest, "VAR"), ":"); len(parts) != 2 {
-		return fmt.Sprintf("%q must be IP:HOST:CONTAINER", entry)
+	if !re.MatchString(strings.TrimPrefix(entry, wantIP+":")) {
+		return fmt.Sprintf("%q must be IP:HOST:CONTAINER with a numeric port (dev: ${NAME} or ${NAME:-digits} for the host port)", entry)
 	}
 	return ""
+}
+
+// checkPublishRules enforces which services may publish: hub exactly one
+// port, loki none, and both must be present.
+func checkPublishRules(ports map[string][]string) []string {
+	var problems []string
+	if n := len(ports["hub"]); n != 1 {
+		problems = append(problems, fmt.Sprintf("hub must publish exactly one port, got %d", n))
+	}
+	if p, ok := ports["loki"]; !ok || len(p) != 0 {
+		problems = append(problems, fmt.Sprintf("loki must exist and publish no ports, got %v (present=%v)", p, ok))
+	}
+	return problems
 }
 
 const header = "services:\n  hub:\n    image: a\n"
 
 func TestCheckComposeAccepts(t *testing.T) {
 	good := map[string]string{
-		"block list":      header + "    ports:\n      - \"1.2.3.4:1:2\" # c\n",
-		"same indent":     header + "    ports:\n    - 1.2.3.4:1:2\n  loki:\n    image: b\n",
-		"flow list":       header + "    ports: [\"1.2.3.4:1:2\"]\n",
-		"quoted key":      header + "    \"ports\":\n      - 1.2.3.4:1:2\n",
-		"4 space file":    "services:\n    hub:\n        ports:\n            - 1.2.3.4:1:2\n",
-		"proto":           header + "    ports:\n      - 1.2.3.4:1:2/udp\n",
-		"bridge":          header + "    network_mode: bridge\n    ports:\n      - 1.2.3.4:1:2\n",
-		"expose":          header + "    expose:\n      - \"3100\"\n    ports:\n      - 1.2.3.4:1:2\n",
-		"extension keys":  "x-a: 1\nname: p\nservices:\n  hub:\n    ports:\n      - 1.2.3.4:1:2\nvolumes:\n  v:\nnetworks:\n  n:\n",
-		"quoted services": "\"services\":\n  hub:\n    ports:\n      - 1.2.3.4:1:2\n",
+		"block list":       header + "    ports:\n      - \"1.2.3.4:1:2\" # c\n",
+		"same indent":      header + "    ports:\n    - 1.2.3.4:1:2\n  loki:\n    image: b\n",
+		"flow list":        header + "    ports: [\"1.2.3.4:1:2\"]\n",
+		"quoted key":       header + "    \"ports\":\n      - 1.2.3.4:1:2\n",
+		"4 space file":     "services:\n    hub:\n        ports:\n            - 1.2.3.4:1:2\n",
+		"proto":            header + "    ports:\n      - 1.2.3.4:1:2/udp\n",
+		"bridge":           header + "    network_mode: bridge\n    ports:\n      - 1.2.3.4:1:2\n",
+		"expose":           header + "    expose:\n      - \"3100\"\n    ports:\n      - 1.2.3.4:1:2\n",
+		"declared network": header + "    networks: [a]\n    ports:\n      - 1.2.3.4:1:2\nnetworks:\n  a:\n    driver: bridge\n  b:\n    internal: true\n",
+		"default network":  header + "    networks:\n      default:\n    ports:\n      - 1.2.3.4:1:2\n",
+		"extension keys":   "x-a: 1\nname: p\nservices:\n  hub:\n    ports:\n      - 1.2.3.4:1:2\nvolumes:\n  v:\nnetworks:\n  n:\n",
+		"quoted services":  "\"services\":\n  hub:\n    ports:\n      - 1.2.3.4:1:2\n",
 	}
 	for name, in := range good {
 		if _, err := checkCompose(in, "1.2.3.4", false); err != nil {
@@ -243,6 +353,27 @@ func TestCheckComposeRejects(t *testing.T) {
 		"network container":     header + "    network_mode: container:abc\n",
 		"ipc container":         header + "    ipc: container:abc\n",
 		"tab indent":            "services:\n  hub:\n\tports:\n",
+		"unbraced var port":     header + "    ports:\n      - 1.2.3.4:$P:2\n",
+		"net external host":     header + "    networks: [h]\nnetworks:\n  h:\n    external: true\n    name: host\n",
+		"default external":      header + "networks:\n  default:\n    external: true\n    name: host\n",
+		"default named":         header + "networks:\n  default:\n    name: host\n",
+		"net driver host":       header + "    networks: [h]\nnetworks:\n  h:\n    driver: host\n",
+		"net driver overlay":    header + "networks:\n  h:\n    driver: overlay\n",
+		"net external false":    header + "networks:\n  h:\n    external: false\n",
+		"net named host":        header + "networks:\n  host: {}\n",
+		"net named none":        header + "networks:\n  none: {}\n",
+		"net named bridge":      header + "networks:\n  bridge: {}\n",
+		"net not mapping":       header + "networks: [h]\n",
+		"svc undeclared net":    header + "    networks: [host]\n",
+		"svc undeclared map":    header + "    networks:\n      host:\n",
+		"svc net with other":    header + "    networks: [a, b]\nnetworks:\n  a: {}\n",
+		"uts host":              header + "    uts: host\n",
+		"cgroup host":           header + "    cgroup: host\n",
+		"userns host":           header + "    userns_mode: host\n",
+		"uts interpolated":      header + "    uts: ${U:-host}\n",
+		"duplicate ports key":   header + "    ports:\n      - 1.2.3.4:1:2\n    ports:\n      - 1.2.3.4:3:4\n",
+		"duplicate service":     header + "  hub:\n    image: b\n",
+		"duplicate top key":     header + "services:\n  x:\n    image: a\n",
 	}
 	for name, in := range bad {
 		if _, err := checkCompose(in, "1.2.3.4", false); err == nil {
@@ -255,5 +386,25 @@ func TestCheckComposeReportsAllProblems(t *testing.T) {
 	_, err := checkCompose(header+"    network_mode: host\n    ports: [\"8443:8443\"]\n", "1.2.3.4", false)
 	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("network_mode")) || !bytes.Contains([]byte(err.Error()), []byte("8443:8443")) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCheckPublishRules(t *testing.T) {
+	cases := []struct {
+		name  string
+		ports map[string][]string
+		ok    bool
+	}{
+		{"good", map[string][]string{"hub": {"a"}, "loki": nil}, true},
+		{"loki publishes", map[string][]string{"hub": {"a"}, "loki": {"b"}}, false},
+		{"loki missing", map[string][]string{"hub": {"a"}}, false},
+		{"hub none", map[string][]string{"hub": nil, "loki": nil}, false},
+		{"hub two", map[string][]string{"hub": {"a", "b"}, "loki": nil}, false},
+		{"hub missing", map[string][]string{"loki": nil}, false},
+	}
+	for _, c := range cases {
+		if got := len(checkPublishRules(c.ports)) == 0; got != c.ok {
+			t.Errorf("%s: ok=%v, want %v", c.name, got, c.ok)
+		}
 	}
 }

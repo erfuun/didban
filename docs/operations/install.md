@@ -63,6 +63,9 @@ over TLS; Loki publishes no port.
 
 4. Write the agent config and enable the service.
 
+   Steps 4 to 6 use repo-relative `deploy/...` sources, so run them from the
+   root of the checkout. Step 3 uses absolute paths and works from anywhere.
+
    ```sh
    sudo install -o root -g didban -m 0640 deploy/agent.example.json /etc/didban/agent.json
    sudo cp deploy/didban.tmpfiles.conf /etc/tmpfiles.d/didban.conf
