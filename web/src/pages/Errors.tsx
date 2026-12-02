@@ -3,6 +3,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ToggleChip } from "../components/ToggleChip";
 import { errorsQuery } from "../api/queries";
 import type { ErrorStatus } from "../api/types";
+import { PageHeader } from "../components/PageHeader";
+import { Panel } from "../components/Panel";
 import { ErrorList } from "../components/ErrorList";
 import { PageState } from "../components/PageState";
 import { copy } from "../copy";
@@ -25,27 +27,33 @@ export function ErrorsPage() {
       search: { status: toggleStatus(statuses, st) },
     });
   return (
-    <section>
-      <h1>{copy.errorsPage.title}</h1>
-      <div
-        role="group"
-        aria-label={copy.errorsPage.statusFilter}
-        className="chip-group"
-      >
-        {ERROR_STATUSES.map((st) => (
-          <ToggleChip
-            key={st}
-            pressed={statuses.includes(st)}
-            onClick={() => toggle(st)}
+    <>
+      <PageHeader
+        title={copy.errorsPage.title}
+        actions={
+          <div
+            role="group"
+            aria-label={copy.errorsPage.statusFilter}
+            className="chip-group"
           >
-            {copy.errorList.statuses[st]}
-          </ToggleChip>
-        ))}
-      </div>
+            {ERROR_STATUSES.map((st) => (
+              <ToggleChip
+                key={st}
+                pressed={statuses.includes(st)}
+                onClick={() => toggle(st)}
+              >
+                {copy.errorList.statuses[st]}
+              </ToggleChip>
+            ))}
+          </div>
+        }
+      />
       <PageState query={q} />
       {q.data && (
-        <ErrorList errors={q.data} empty={copy.errorsPage.empty} now={now} />
+        <Panel flush>
+          <ErrorList errors={q.data} empty={copy.errorsPage.empty} now={now} />
+        </Panel>
       )}
-    </section>
+    </>
   );
 }

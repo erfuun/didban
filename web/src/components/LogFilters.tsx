@@ -149,33 +149,6 @@ export function FilterBar({ search }: { search: LogsSearch }) {
             }
           />
         </div>
-        <fieldset className="check-list">
-          <legend>{m.services}</legend>
-          {serviceNames.length === 0 && (
-            <span className="muted">{m.noServices}</span>
-          )}
-          {serviceNames.map((name) => (
-            <Checkbox
-              key={name}
-              label={name}
-              checked={search.services.includes(name)}
-              onChange={() => go({ services: toggle(search.services, name) })}
-            />
-          ))}
-        </fieldset>
-      </div>
-      <div className="filter-row">
-        <div role="group" aria-label={m.levels} className="chip-group">
-          {LEVELS.map((l) => (
-            <ToggleChip
-              key={l}
-              pressed={search.levels.includes(l)}
-              onClick={() => go({ levels: toggle(search.levels, l) })}
-            >
-              {m.levelNames[l]}
-            </ToggleChip>
-          ))}
-        </div>
         <div className="grow">
           <Input
             label={m.search}
@@ -195,7 +168,19 @@ export function FilterBar({ search }: { search: LogsSearch }) {
           />
         </span>
       </div>
-      <div className="filter-row">
+      <div className="filter-row filter-chips">
+        <div role="group" aria-label={m.levels} className="chip-group">
+          {LEVELS.map((l) => (
+            <ToggleChip
+              key={l}
+              pressed={search.levels.includes(l)}
+              onClick={() => go({ levels: toggle(search.levels, l) })}
+            >
+              {m.levelNames[l]}
+            </ToggleChip>
+          ))}
+        </div>
+        <span className="filter-sep" aria-hidden="true" />
         <div role="group" aria-label={m.range} className="chip-group">
           {RANGES.map((r) => (
             <ToggleChip
@@ -218,6 +203,22 @@ export function FilterBar({ search }: { search: LogsSearch }) {
             </ToggleChip>
           ))}
         </div>
+      </div>
+      <div className="filter-row">
+        <fieldset className="check-list">
+          <legend>{m.services}</legend>
+          {serviceNames.length === 0 && (
+            <span className="muted">{m.noServices}</span>
+          )}
+          {serviceNames.map((name) => (
+            <Checkbox
+              key={name}
+              label={name}
+              checked={search.services.includes(name)}
+              onChange={() => go({ services: toggle(search.services, name) })}
+            />
+          ))}
+        </fieldset>
       </div>
       {(customOpen || search.range === "custom") && (
         <CustomRange

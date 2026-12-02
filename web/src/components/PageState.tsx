@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Alert, Spinner } from "@sakaniui/react";
+import { Alert, Skeleton } from "@sakaniui/react";
 import { copy, describeError } from "../copy";
 
 /**
@@ -18,7 +18,14 @@ export function PageState({ query }: { query: UseQueryResult<unknown> }) {
   }
   if (query.isPending) {
     return (
-      <Spinner label={copy.load.loading} />
+      <div role="status" aria-label={copy.load.loading} className="skeletons">
+        <div className="kpis">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} variant="rect" height={104} />
+          ))}
+        </div>
+        <Skeleton variant="rect" height={260} />
+      </div>
     );
   }
   return null;

@@ -4,19 +4,20 @@ import { copy } from "../copy";
 import { relative } from "../format";
 import { type HostContext, findHost } from "../hooks";
 import { checkShown } from "../status";
+import { Panel } from "./Panel";
 import { StatusMark } from "./StatusDot";
 
 function shownFor(check: CheckView, ctx: HostContext) {
   return checkShown(check, findHost(ctx, check.host), ctx.old);
 }
 
-/** A check with a result that stopped arriving says so instead of its old text. */
+/** A check with a result that stopped arriving says so before its old text. */
 function resultText(check: CheckView): string {
   return check.stale ? `${copy.checks.stale}. ${check.summary}` : check.summary;
 }
 
-/** One dot per check, for rows that have no room for a table. */
-export function CheckDots({
+/** The checks of an app as small links, shape plus name, for a table cell. */
+export function CheckPills({
   checks,
   ctx,
   project,
@@ -25,32 +26,32 @@ export function CheckDots({
   ctx: HostContext;
   project: string;
 }) {
-  if (checks.length === 0) return null;
+  if (checks.length === 0)
+    return <span className="muted">{copy.format.none}</span>;
   return (
-    <span
-      className="dots check-dots"
-      role="group"
-      aria-label={copy.checks.group}
-    >
+    <span className="dots" role="group" aria-label={copy.checks.group}>
       {checks.map((c) => {
         const shown = shownFor(c, ctx);
-        const label = copy.checks.status[shown];
+        const status = copy.checks.status[shown];
         return (
           <Link
             key={c.id}
             to="/apps/$project"
             params={{ project }}
-            className={`sdot sdot-${shown}`}
-            title={copy.checks.dotTitle(c.label, label, c.summary)}
-            aria-label={copy.checks.dotLabel(c.label, label)}
-          />
+            className="svc-pill"
+            title={copy.checks.dotTitle(c.label, status, c.summary)}
+            aria-label={copy.checks.dotLabel(c.label, status)}
+          >
+            <span className={`sdot sdot-${shown}`} aria-hidden="true" />
+            <bdi>{c.label}</bdi>
+          </Link>
         );
       })}
     </span>
   );
 }
 
-/** The results of a list of checks, each with its details one click away. */
+/** A panel with each check's result and, one click away, its details. */
 export function CheckList({
   checks,
   ctx,
@@ -59,34 +60,39 @@ export function CheckList({
   ctx: HostContext;
 }) {
   const c = copy.checks;
-  if (checks.length === 0) return <p className="muted">{c.none}</p>;
   return (
-    <ul className="plain-list check-list">
-      {checks.map((check) => {
-        const shown = shownFor(check, ctx);
-        return (
-          <li key={check.id} className="surface check-row">
-            <div className="check-head">
-              <StatusMark shown={shown} />
-              <strong>{check.label}</strong>
-              <span className="muted">{c.status[shown]}</span>
-              <span className="muted check-updated" title={check.updatedAt}>
-                {c.columns.updated}{" "}
-                {relative(check.updatedAt, ctx.now) ?? copy.format.none}
-              </span>
-            </div>
-            <p className="check-result">
-              <bdi>{resultText(check)}</bdi>
-            </p>
-            {check.detail && (
-              <details>
-                <summary>{c.details}</summary>
-                <pre className="check-detail">{check.detail}</pre>
-              </details>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <Panel title={c.title}>
+      {checks.length === 0 ? (
+        <p className="muted">{c.none}</p>
+      ) : (
+        <ul className="check-list">
+          {checks.map((check) => {
+            const shown = shownFor(check, ctx);
+            return (
+              <li key={check.id} className="check-row">
+                <div className="check-head">
+                  <StatusMark shown={shown} />
+                  <strong>{check.label}</strong>
+                  <span className="muted">{c.status[shown]}</span>
+                  <span className="muted check-updated" title={check.updatedAt}>
+                    {c.columns.updated}{" "}
+                    {relative(check.updatedAt, ctx.now) ?? copy.format.none}
+                  </span>
+                </div>
+                <p className="check-result">
+                  <bdi>{resultText(check)}</bdi>
+                </p>
+                {check.detail && (
+                  <details>
+                    <summary>{c.details}</summary>
+                    <pre className="check-detail">{check.detail}</pre>
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }

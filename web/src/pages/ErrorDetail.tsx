@@ -1,8 +1,10 @@
-import { Alert, Button } from "@sakaniui/react";
+import { Alert, Badge, Button, StatCard } from "@sakaniui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { errorDetailQuery, setErrorStatus } from "../api/queries";
 import type { ErrorStatus } from "../api/types";
+import { CrumbLink, PageHeader } from "../components/PageHeader";
+import { Panel } from "../components/Panel";
 import { PageState } from "../components/PageState";
 import { Traceback } from "../components/Traceback";
 import { copy, describeError } from "../copy";
@@ -10,6 +12,13 @@ import { count, dateTime, relative } from "../format";
 import { useNow } from "../hooks";
 import { logsAround } from "../logsSearch";
 import { ERROR_STATUSES } from "../routeSearch";
+
+const STATUS_BADGE = {
+  new: "danger",
+  seen: "warning",
+  resolved: "success",
+  ignored: "neutral",
+} as const;
 
 function StatusButtons({ id, current }: { id: string; current: ErrorStatus }) {
   const client = useQueryClient();
@@ -31,7 +40,8 @@ function StatusButtons({ id, current }: { id: string; current: ErrorStatus }) {
         className="chip-group"
       >
         {ERROR_STATUSES.filter((st) => st !== current).map((st) => (
-          <Button variant="outline"
+          <Button
+            variant="outline"
             key={st}
             disabled={m.isPending}
             onClick={() => m.mutate(st)}
@@ -62,83 +72,94 @@ export function ErrorDetailPage() {
   const around = sample ? logsAround(sample) : undefined;
   const lastSeen = d ? relative(d.error.lastSeen, now) : undefined;
   return (
-    <section>
-      <p>
-        <Link to="/errors">{m.back}</Link>
-      </p>
+    <>
+      <PageHeader
+        crumbs={<CrumbLink to="/errors">{m.back}</CrumbLink>}
+        title={d?.error.title ?? ""}
+        status={
+          d && (
+            <Badge variant={STATUS_BADGE[d.error.status]}>
+              {copy.errorList.statuses[d.error.status]}
+            </Badge>
+          )
+        }
+        subtitle={
+          d && (
+            <>
+              <bdi className="mono">{d.error.project}</bdi>
+              {d.error.services.length > 0 && (
+                <>
+                  {copy.format.pathSeparator}
+                  <bdi className="mono">{d.error.services.join(", ")}</bdi>
+                </>
+              )}
+            </>
+          )
+        }
+        actions={
+          d && <StatusButtons key={id} id={id} current={d.error.status} />
+        }
+      />
       <PageState query={q} />
       {d && (
         <>
-          <h1>{d.error.title}</h1>
-          <p className="muted">
-            <bdi className="mono">{d.error.project}</bdi>
-            {d.error.services.length > 0 && (
+          <div className="kpis">
+            <StatCard
+              variant="minimal"
+              title={m.occurrences}
+              value={count(d.error.count)}
+            />
+            <StatCard
+              variant="minimal"
+              title={m.firstSeen}
+              value={dateTime(d.error.firstSeen)}
+            />
+            <StatCard
+              variant="minimal"
+              title={m.lastSeen}
+              value={dateTime(d.error.lastSeen)}
+              description={lastSeen}
+            />
+          </div>
+          <Panel title={m.sample}>
+            {sample ? (
               <>
-                {copy.format.pathSeparator}
-                <bdi className="mono">{d.error.services.join(", ")}</bdi>
+                <Traceback
+                  key={`${id}|${sample.container}|${sample.time}`}
+                  text={sample.text}
+                />
+                <dl className="metrics sample-meta">
+                  <div>
+                    <dt>{m.sampleTime}</dt>
+                    <dd>{dateTime(sample.time)}</dd>
+                  </div>
+                  <div>
+                    <dt>{m.container}</dt>
+                    <dd>
+                      <bdi className="mono">{sample.container}</bdi>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{m.host}</dt>
+                    <dd>
+                      <bdi className="mono">{sample.host}</bdi>
+                    </dd>
+                  </div>
+                </dl>
+                {around && (
+                  <p>
+                    <Link to="/logs" search={around}>
+                      {m.openLogs}
+                    </Link>
+                  </p>
+                )}
               </>
+            ) : (
+              <p className="muted">{m.noSample}</p>
             )}
-          </p>
-          <dl className="metrics">
-            <div>
-              <dt>{m.status}</dt>
-              <dd>{copy.errorList.statuses[d.error.status]}</dd>
-            </div>
-            <div>
-              <dt>{m.occurrences}</dt>
-              <dd>{count(d.error.count)}</dd>
-            </div>
-            <div>
-              <dt>{m.firstSeen}</dt>
-              <dd>{dateTime(d.error.firstSeen)}</dd>
-            </div>
-            <div>
-              <dt>{m.lastSeen}</dt>
-              <dd>
-                {dateTime(d.error.lastSeen)}
-                {lastSeen && <span className="muted"> ({lastSeen})</span>}
-              </dd>
-            </div>
-          </dl>
-          <StatusButtons key={id} id={id} current={d.error.status} />
-          <h2>{m.sample}</h2>
-          {sample ? (
-            <>
-              <Traceback
-                key={`${id}|${sample.container}|${sample.time}`}
-                text={sample.text}
-              />
-              <dl className="metrics">
-                <div>
-                  <dt>{m.sampleTime}</dt>
-                  <dd>{dateTime(sample.time)}</dd>
-                </div>
-                <div>
-                  <dt>{m.container}</dt>
-                  <dd>
-                    <bdi className="mono">{sample.container}</bdi>
-                  </dd>
-                </div>
-                <div>
-                  <dt>{m.host}</dt>
-                  <dd>
-                    <bdi className="mono">{sample.host}</bdi>
-                  </dd>
-                </div>
-              </dl>
-              {around && (
-                <p>
-                  <Link to="/logs" search={around}>
-                    {m.openLogs}
-                  </Link>
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="muted">{m.noSample}</p>
-          )}
+          </Panel>
         </>
       )}
-    </section>
+    </>
   );
 }
