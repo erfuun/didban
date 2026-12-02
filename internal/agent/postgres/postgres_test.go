@@ -37,10 +37,25 @@ func admin(t *testing.T, dir string) *pgx.Conn {
 	return c
 }
 
+// requireQuiet skips a test that reads "the longest" anything when other
+// sessions exist, because it would be reading theirs.
+func requireQuiet(t *testing.T, a *pgx.Conn) {
+	t.Helper()
+	var n int
+	if err := a.QueryRow(context.Background(),
+		`SELECT count(*)::int FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n > 0 {
+		t.Skipf("the test server has %d other client sessions; this test needs an idle server", n)
+	}
+}
+
 func TestCollectSeesRealActivity(t *testing.T) {
 	dir := testDir(t)
 	ctx := context.Background()
 	a := admin(t, dir)
+	requireQuiet(t, a)
 	if _, err := a.Exec(ctx, `DROP TABLE IF EXISTS didban_t; CREATE TABLE didban_t (id int PRIMARY KEY, secret text); INSERT INTO didban_t VALUES (1, 'x')`); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +116,9 @@ func TestCollectSeesRealActivity(t *testing.T) {
 func TestCollectTruncatesQueryText(t *testing.T) {
 	dir := testDir(t)
 	ctx := context.Background()
+	check := admin(t, dir)
+	requireQuiet(t, check)
+	_ = check.Close(ctx)
 	s := admin(t, dir)
 	if _, err := s.Exec(ctx, `BEGIN`); err != nil {
 		t.Fatal(err)

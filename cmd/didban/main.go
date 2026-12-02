@@ -82,8 +82,12 @@ func (a *agentFlags) Set(v string) error {
 }
 
 func cmdKeys(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "add-agent" {
+		return cmdKeysAddAgent(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "init" {
 		fmt.Fprintln(stderr, "usage: didban keys init -out DIR -hub-ip IP -agent NAME[=IP] ...")
+		fmt.Fprintln(stderr, "       didban keys add-agent -dir DIR -agent NAME[=IP]")
 		return 2
 	}
 	fs := flag.NewFlagSet("keys init", flag.ContinueOnError)
@@ -105,5 +109,27 @@ func cmdKeys(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "wrote CA, hub and %d agent certificates to %s\n", len(agents), *out)
+	return 0
+}
+
+// cmdKeysAddAgent issues one more agent certificate from the CA in -dir.
+func cmdKeysAddAgent(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("keys add-agent", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", "", "directory that holds ca.crt and ca.key (written by keys init)")
+	var agents agentFlags
+	fs.Var(&agents, "agent", "agent as NAME or NAME=IP")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *dir == "" || len(agents) != 1 {
+		fmt.Fprintln(stderr, "keys add-agent: -dir and exactly one -agent are required")
+		return 2
+	}
+	if err := pki.AddAgent(*dir, agents[0]); err != nil {
+		fmt.Fprintln(stderr, "keys add-agent:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "wrote agent-%s.crt and agent-%s.key to %s\n", agents[0].Name, agents[0].Name, *dir)
 	return 0
 }

@@ -286,3 +286,104 @@ func TestServerEnforcesHubCN(t *testing.T) {
 		t.Fatal("ClientAuth cert with CN not-hub must be rejected by the CN check")
 	}
 }
+
+func readLeaf(t *testing.T, dir, base string) *x509.Certificate {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, base+".crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := pem.Decode(raw)
+	c, err := x509.ParseCertificate(b.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestAddAgentIssuesFromTheExistingCA(t *testing.T) {
+	dir := t.TempDir()
+	if err := Init(dir, net.ParseIP("192.168.51.33"), []AgentSpec{{Name: "risweb"}}); err != nil {
+		t.Fatal(err)
+	}
+	caBefore, _ := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	webBefore, _ := os.ReadFile(filepath.Join(dir, "agent-risweb.crt"))
+
+	if err := AddAgent(dir, AgentSpec{Name: "risdb", IP: net.ParseIP("10.0.200.42")}); err != nil {
+		t.Fatalf("AddAgent: %v", err)
+	}
+	// Nothing that is already deployed changes.
+	if after, _ := os.ReadFile(filepath.Join(dir, "ca.crt")); string(after) != string(caBefore) {
+		t.Error("the CA certificate changed")
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "agent-risweb.crt")); string(after) != string(webBefore) {
+		t.Error("an existing agent certificate changed")
+	}
+
+	leaf := readLeaf(t, dir, "agent-risdb")
+	pool := x509.NewCertPool()
+	pool.AddCert(readLeaf(t, dir, "ca"))
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
+		t.Errorf("the new certificate does not verify against the old CA: %v", err)
+	}
+	if leaf.Subject.CommonName != "risdb" || len(leaf.DNSNames) != 1 || leaf.DNSNames[0] != "risdb" ||
+		len(leaf.IPAddresses) != 1 || !leaf.IPAddresses[0].Equal(net.ParseIP("10.0.200.42")) {
+		t.Errorf("subject %q, SANs %v %v", leaf.Subject.CommonName, leaf.DNSNames, leaf.IPAddresses)
+	}
+	if leaf.IsCA || len(leaf.ExtKeyUsage) != 1 || leaf.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth {
+		t.Errorf("CA %v, EKU %v", leaf.IsCA, leaf.ExtKeyUsage)
+	}
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(filepath.Join(dir, "agent-risdb.key")); info.Mode().Perm() != 0o600 {
+			t.Errorf("key mode %v", info.Mode().Perm())
+		}
+	}
+
+	// A real handshake: the hub's client certificate talks to the new agent.
+	srvTLS, err := ServerTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "agent-risdb.crt"), filepath.Join(dir, "agent-risdb.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	srv.TLS = srvTLS
+	srv.StartTLS()
+	defer srv.Close()
+	cliTLS, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hub-client.crt"), filepath.Join(dir, "hub-client.key"), "risdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: cliTLS}}).Get(srv.URL)
+	if err != nil {
+		t.Fatalf("handshake with the added agent: %v", err)
+	}
+	resp.Body.Close()
+}
+
+func TestAddAgentRefusesWhatItShouldNot(t *testing.T) {
+	dir := initDir(t)
+	if err := AddAgent(dir, AgentSpec{Name: "risdb"}); err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
+		t.Errorf("an agent that already has files must not be replaced: %v", err)
+	}
+	if err := AddAgent(dir, AgentSpec{Name: "Bad_Name"}); err == nil {
+		t.Error("a bad name must be rejected")
+	}
+	if err := AddAgent(t.TempDir(), AgentSpec{Name: "x"}); err == nil {
+		t.Error("a directory without a CA must be rejected")
+	}
+
+	// A CA key that does not belong to the certificate is rejected.
+	other := t.TempDir()
+	if err := Init(other, net.ParseIP("192.168.51.33"), []AgentSpec{{Name: "risweb"}}); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := os.ReadFile(filepath.Join(other, "ca.key"))
+	if err := os.WriteFile(filepath.Join(dir, "ca.key"), key, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddAgent(dir, AgentSpec{Name: "newhost"}); err == nil || !strings.Contains(err.Error(), "does not belong") {
+		t.Errorf("mismatched CA key: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "agent-newhost.crt")); err == nil {
+		t.Error("nothing may be written after a failure")
+	}
+}
