@@ -40,9 +40,9 @@ var (
 	hexRE    = regexp.MustCompile(`\b[0-9a-fA-F]{8,}\b`)
 	numberRE = regexp.MustCompile(`\b\d+\b`)
 
-	// nginxPrefixRE is the "pid#tid: *connection " prefix of nginx error
-	// messages; the connection part is absent outside requests.
-	nginxPrefixRE = regexp.MustCompile(`^\d+#\d+: (?:\*\d+ )?`)
+	// nginxPrefixRE is the "pid#tid: *connection " prefix of nginx request
+	// error messages.
+	nginxPrefixRE = regexp.MustCompile(`^\d+#\d+: \*\d+ `)
 )
 
 // NormalizeMessage replaces volatile values (ids, quoted strings, numbers)

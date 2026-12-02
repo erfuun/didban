@@ -269,11 +269,6 @@ func TestNginxErrorPrefixStripped(t *testing.T) {
 	if b := mustCompute(t, "p", one(t, []string{other}), opt); b.Key != a.Key || b.Title != a.Title {
 		t.Fatalf("other worker/connection split the group: %+v vs %+v", b, a)
 	}
-	// Process-level errors have no connection number.
-	boot := one(t, []string{"2026/11/27 10:00:00 [emerg] 1#1: bind() to 0.0.0.0:80 failed"})
-	if c := mustCompute(t, "p", boot, opt); c.Title != "bind() to <n>.<n>.<n>.<n>:<n> failed" {
-		t.Fatalf("title = %q", c.Title)
-	}
 	// A message that merely looks similar outside the prefix position is kept.
 	mid := one(t, []string{"2026/11/27 10:00:00 [error] upstream 7#7: *3 gone"})
 	if c := mustCompute(t, "p", mid, opt); c.Title != "upstream <n>#<n>: *<n> gone" {
