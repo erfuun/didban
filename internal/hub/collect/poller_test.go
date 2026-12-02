@@ -273,7 +273,7 @@ func TestPollerSaveHasOwnDeadline(t *testing.T) {
 // checkAPI is a fakeAPI that also serves checks.
 type checkAPI struct {
 	fakeAPI
-	res []agentapi.CheckResult
+	res  []agentapi.CheckResult
 	cerr error
 }
 
