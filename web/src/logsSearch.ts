@@ -1,3 +1,5 @@
+import type { LogEvent } from "./api/types";
+
 // The URL is the state of the Logs page. Everything here is a plain value the
 // hub validates again; the browser never builds a log query itself.
 
@@ -178,4 +180,30 @@ export function stripDefaults(s: LogsSearch): Partial<LogsSearch> {
 /** The outage lookup for a live view: same filters, the last hour, one line. */
 export function toOutageParams(s: LogsSearch, now: Date): URLSearchParams {
   return toApiParams({ ...s, range: "1h" }, now, 1);
+}
+
+const AROUND_MS = 5 * 60_000;
+
+/**
+ * The Logs search for the lines around one event: its host, app and service,
+ * five minutes either side. Undefined when the event cannot be placed (an
+ * unparseable time or a host name the Logs page would reject), so the caller
+ * shows no link rather than one that opens the wrong view.
+ */
+export function logsAround(
+  e: Pick<LogEvent, "host" | "project" | "service" | "time">,
+): LogsSearch | undefined {
+  const t = Date.parse(e.time);
+  if (Number.isNaN(t) || !isLabel(e.host)) return undefined;
+  const s: LogsSearch = {
+    host: e.host,
+    services: isLabel(e.service) ? [e.service] : [],
+    levels: [],
+    regex: false,
+    range: "custom",
+    from: new Date(t - AROUND_MS).toISOString(),
+    to: new Date(t + AROUND_MS).toISOString(),
+  };
+  if (isLabel(e.project)) s.project = e.project;
+  return s;
 }

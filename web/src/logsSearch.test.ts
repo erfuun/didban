@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   type LogsSearch,
   isLabel,
+  logsAround,
   patchSearch,
   stripDefaults,
   toApiParams,
@@ -218,4 +219,42 @@ test("isLabel applies the label rule", () => {
   expect(isLabel("Web")).toBe(false);
   expect(isLabel("a b")).toBe(false);
   expect(isLabel("")).toBe(false);
+});
+
+test("logsAround spans five minutes either side of the sample", () => {
+  const s = logsAround({
+    host: "risweb",
+    project: "afraz",
+    service: "web",
+    time: "2026-11-27T10:00:00Z",
+  });
+  expect(s).toEqual({
+    host: "risweb",
+    project: "afraz",
+    services: ["web"],
+    levels: [],
+    regex: false,
+    range: "custom",
+    from: "2026-11-27T09:55:00.000Z",
+    to: "2026-11-27T10:05:00.000Z",
+  });
+  // The link must survive the Logs route's own validation unchanged.
+  expect(validateLogsSearch({ ...s })).toEqual(s as LogsSearch);
+});
+
+test("logsAround gives no link for an unusable sample", () => {
+  const ok = { host: "h", project: "p", service: "s" };
+  expect(logsAround({ ...ok, time: "not a time" })).toBeUndefined();
+  expect(logsAround({ ...ok, time: "" })).toBeUndefined();
+  expect(
+    logsAround({ ...ok, host: "Bad Host", time: "2026-11-27T10:00:00Z" }),
+  ).toBeUndefined();
+  expect(
+    logsAround({
+      ...ok,
+      service: "",
+      project: "",
+      time: "2026-11-27T10:00:00Z",
+    })?.services,
+  ).toEqual([]);
 });

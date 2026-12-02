@@ -129,3 +129,32 @@ export function isoFromLocalInput(value: string): string | undefined {
   const d = value ? parse(value) : undefined;
   return d ? d.toISOString() : undefined;
 }
+
+const DAY_SECONDS = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+const DAY = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+
+/** Formats an RFC 3339 time as a local date and time, `27 Nov, 10:05:09`. */
+export function dateTime(iso: string): string {
+  const d = parse(iso);
+  return d ? DAY_SECONDS.format(d) : copy.format.none;
+}
+
+/** Chart axis label for short ranges: epoch seconds as `10:05`. */
+export function axisClock(epochSec: number): string {
+  return CLOCK_MINUTES.format(new Date(epochSec * 1000));
+}
+
+/** Chart axis label for long ranges: epoch seconds as `27 Nov`. */
+export function axisDay(epochSec: number): string {
+  return DAY.format(new Date(epochSec * 1000));
+}

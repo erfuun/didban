@@ -9,11 +9,19 @@ import { getMe } from "./api/client";
 import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
 import { AppPage } from "./pages/App";
+import { ErrorDetailPage } from "./pages/ErrorDetail";
+import { ErrorsPage } from "./pages/Errors";
+import { HostPage } from "./pages/Host";
 import { Login } from "./pages/Login";
 import { LogsPage } from "./pages/Logs";
 import { stripDefaults, validateLogsSearch } from "./logsSearch";
+import {
+  stripErrorsDefaults,
+  stripHostDefaults,
+  validateErrorsSearch,
+  validateHostSearch,
+} from "./routeSearch";
 import { Overview } from "./pages/Overview";
-import { Placeholder } from "./pages/Placeholder";
 import { ServicePage } from "./pages/Service";
 
 function NotFound() {
@@ -54,8 +62,6 @@ const shellRoute = createRoute({
   errorComponent: RouteError,
 });
 
-const page = (title: string) => () => <Placeholder title={title} />;
-
 const routes = [
   createRoute({
     getParentRoute: () => shellRoute,
@@ -87,17 +93,30 @@ const routes = [
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/errors",
-    component: page(copy.placeholder.errors),
+    validateSearch: validateErrorsSearch,
+    search: {
+      middlewares: [
+        ({ search, next }) =>
+          stripErrorsDefaults(next(search)) as typeof search,
+      ],
+    },
+    component: ErrorsPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/errors/$id",
-    component: page(copy.placeholder.errorDetail),
+    component: ErrorDetailPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/hosts/$host",
-    component: page(copy.placeholder.host),
+    validateSearch: validateHostSearch,
+    search: {
+      middlewares: [
+        ({ search, next }) => stripHostDefaults(next(search)) as typeof search,
+      ],
+    },
+    component: HostPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,

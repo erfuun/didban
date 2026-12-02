@@ -19,6 +19,8 @@ export interface ChartProps {
   height: number;
   /** Fixes the top of the y scale (e.g. 100 for percentages); auto when omitted. */
   yMax?: number;
+  /** Formats an x tick (epoch seconds); must be stable. uPlot picks the ticks, this picks the wording. */
+  xFormat?: (epochSec: number) => string;
   ariaLabel: string;
 }
 
@@ -68,6 +70,7 @@ function PlotView({
   format,
   height,
   yMax,
+  xFormat,
   ariaLabel,
 }: ChartProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -94,7 +97,7 @@ function PlotView({
           y: { range: (_u, _min, max) => [0, yMax ?? Math.max(max * 1.1, 1)] },
         },
         axes: [
-          axis,
+          xFormat ? { ...axis, values: (_u, vals) => vals.map(xFormat) } : axis,
           { ...axis, size: 64, values: (_u, vals) => vals.map(format) },
         ],
         series: [
@@ -122,7 +125,7 @@ function PlotView({
       p.destroy();
       plot.current = null;
     };
-  }, [series, format, height, yMax]);
+  }, [series, format, height, yMax, xFormat]);
 
   useEffect(() => {
     latest.current = data;

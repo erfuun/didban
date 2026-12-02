@@ -6,8 +6,13 @@ import {
   toOutageParams,
   type LogsSearch,
 } from "../logsSearch";
+import type { HostRange } from "../routeSearch";
 import type {
   AppDetail,
+  ErrorDetail,
+  ErrorStatus,
+  ErrorView,
+  HostDetail,
   LogContext,
   LogEvent,
   LogsResult,
@@ -85,4 +90,38 @@ export const outagesQuery = (search: LogsSearch) =>
     queryFn: () =>
       api.get<LogsResult>("/api/logs", toOutageParams(search, new Date())),
     refetchInterval: OUTAGE_POLL_MS,
+  });
+
+/** Error groups with any of `statuses`, newest activity first as the hub orders them. */
+export const errorsQuery = (statuses: readonly ErrorStatus[]) =>
+  queryOptions({
+    queryKey: ["errors", statuses],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      for (const s of statuses) p.append("status", s);
+      return api.get<ErrorView[]>("/api/errors", p);
+    },
+    refetchInterval: OVERVIEW_POLL_MS,
+  });
+
+export const errorDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["error", id],
+    queryFn: () =>
+      api.get<ErrorDetail>(`/api/errors/${encodeURIComponent(id)}`),
+    refetchInterval: OVERVIEW_POLL_MS,
+  });
+
+export const setErrorStatus = (id: string, status: ErrorStatus) =>
+  api.post(`/api/errors/${encodeURIComponent(id)}/status`, { status });
+
+export const hostQuery = (host: string, range: HostRange) =>
+  queryOptions({
+    queryKey: ["host", host, range],
+    queryFn: () =>
+      api.get<HostDetail>(
+        `/api/hosts/${encodeURIComponent(host)}`,
+        new URLSearchParams({ range }),
+      ),
+    refetchInterval: OVERVIEW_POLL_MS,
   });
