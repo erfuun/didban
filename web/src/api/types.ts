@@ -69,6 +69,92 @@ export interface HostView {
   cpuSpark: number[];
   /** The host's own checks: those that belong to no Compose project. */
   checks: CheckView[];
+  /** The host's systemd units, for hosts whose agent reports them. */
+  units: UnitView[];
+}
+
+/** A systemd unit. `logService` is the service label of its journald logs, empty for timers. */
+export interface UnitView {
+  name: string;
+  kind: "service" | "timer" | "other";
+  description: string;
+  active: string;
+  sub: string;
+  result: string;
+  exitCode: number;
+  status: Status;
+  /** "0001-01-01T00:00:00Z" for a time that never happened. */
+  startedAt: string;
+  finishedAt: string;
+  lastTrigger: string;
+  nextElapse: string;
+  triggers: string;
+  logService: string;
+  stale: boolean;
+}
+
+export interface ActivityView {
+  durationSec: number;
+  state: string;
+  database: string;
+  application: string;
+  /** At most 200 characters of the statement. */
+  query: string;
+}
+
+export interface DatabaseView {
+  name: string;
+  sizeBytes: number;
+  /** 0 to 1. */
+  cacheHitRatio: number;
+  deadlocks: number;
+  tempBytes: number;
+}
+
+export interface PostgresView {
+  status: Status;
+  stale: boolean;
+  up: boolean;
+  error: string;
+  version: string;
+  maxConnections: number;
+  connectionsTotal: number;
+  connectionsPercent: number;
+  connections: Record<string, number>;
+  idleInTransaction: number;
+  waitingLocks: number;
+  longestQuery: ActivityView | null;
+  longestXact: ActivityView | null;
+  databases: DatabaseView[];
+  updatedAt: string;
+  /** Says why `status` is warn; empty otherwise. */
+  warning: string;
+}
+
+export interface BackupView {
+  /** The service unit. */
+  name: string;
+  status: Status;
+  active: string;
+  result: string;
+  exitCode: number;
+  finishedAt: string;
+  nextRun: string;
+  logService: string;
+}
+
+export interface DatabaseHostView {
+  host: string;
+  reachable: boolean;
+  stale: boolean;
+  postgres: PostgresView | null;
+  backups: BackupView[];
+  /** The postgres and backups checks of the host. */
+  checks: CheckView[];
+}
+
+export interface DatabaseResult {
+  hosts: DatabaseHostView[];
 }
 
 export interface ErrorView {
@@ -94,6 +180,8 @@ export interface LogEvent {
   level: string;
   text: string;
   fingerprint: string;
+  /** "docker" or "journald". */
+  source: string;
 }
 
 export interface Outage {

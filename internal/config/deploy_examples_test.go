@@ -1,0 +1,40 @@
+package config
+
+import "testing"
+
+// The example configs under deploy/ are what an operator copies, so each must
+// load and mean what the install guide says.
+func TestDeployExamplesLoad(t *testing.T) {
+	web, err := LoadAgent("../../deploy/agent.example.json")
+	if err != nil {
+		t.Fatalf("agent.example.json: %v", err)
+	}
+	if web.Name != "risweb" || !web.Docker || !web.Checks.HTTP || !web.Checks.Exec || !web.Checks.Systemd || web.Checks.RabbitMQ == nil {
+		t.Errorf("risweb example = %+v", web)
+	}
+	if web.Journal || web.Postgres != nil || len(web.Units) != 0 {
+		t.Errorf("the risweb agent has no database or journald: %+v", web)
+	}
+
+	db, err := LoadAgent("../../deploy/agent.risdb.example.json")
+	if err != nil {
+		t.Fatalf("agent.risdb.example.json: %v", err)
+	}
+	if db.Name != "risdb" || db.Docker || db.Checks.Exec {
+		t.Errorf("risdb example = %+v", db)
+	}
+	if !db.Journal || db.Postgres == nil || db.Postgres.User != "didban" || !db.Checks.Postgres || !db.Checks.Backups {
+		t.Errorf("risdb database settings = %+v", db)
+	}
+	if len(db.Units) != 3 || db.Units[0] != "postgresql@16-main.service" {
+		t.Errorf("units = %v", db.Units)
+	}
+
+	hub, err := LoadHub("../../deploy/hub.example.json")
+	if err != nil {
+		t.Fatalf("hub.example.json: %v", err)
+	}
+	if len(hub.Agents) == 0 {
+		t.Error("the hub example lists no agent")
+	}
+}

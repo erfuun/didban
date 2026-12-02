@@ -323,3 +323,62 @@ func TestSetKeepsChecksAndFailKeepsThem(t *testing.T) {
 		t.Fatalf("checks lost: %+v", h)
 	}
 }
+
+// dbAPI is a fakeAPI that also serves units and PostgreSQL.
+type dbAPI struct {
+	fakeAPI
+	units    []agentapi.Unit
+	unitsErr error
+	pg       agentapi.Postgres
+	pgErr    error
+}
+
+func (d *dbAPI) Units(context.Context) ([]agentapi.Unit, error)      { return d.units, d.unitsErr }
+func (d *dbAPI) Postgres(context.Context) (agentapi.Postgres, error) { return d.pg, d.pgErr }
+
+var (
+	_ UnitAPI     = clientAPI{}
+	_ PostgresAPI = clientAPI{}
+)
+
+func TestPollerStoresUnitsAndPostgres(t *testing.T) {
+	api := &dbAPI{
+		fakeAPI: fakeAPI{snap: sampleSnap()},
+		units:   []agentapi.Unit{{Name: "postgresql@16-main.service", Kind: "service", Active: "active"}},
+		pg:      agentapi.Postgres{Up: true, Version: "16.4", Connections: map[string]int{"active": 2}},
+	}
+	p := newPoller(newStore(t), Agent{Name: "db1", API: api})
+	p.PollOnce(t.Context())
+	h := p.State.Hosts()[0]
+	if len(h.Units) != 1 || !h.UnitsAt.Equal(hubNow) || h.Postgres == nil || h.Postgres.Version != "16.4" || !h.PostgresAt.Equal(hubNow) || !h.Reachable {
+		t.Fatalf("host = %+v", h)
+	}
+
+	// A failed or unavailable fetch keeps the old values and does not mark the host down.
+	for _, err := range []error{errors.New("boom"), &agentapi.Error{Status: 404}, &agentapi.Error{Status: 503}} {
+		api.unitsErr, api.pgErr = err, err
+		p.PollOnce(t.Context())
+		if h = p.State.Hosts()[0]; len(h.Units) != 1 || h.Postgres == nil || !h.Reachable {
+			t.Fatalf("after %v: %+v", err, h)
+		}
+	}
+}
+
+func TestPollerLeavesHostsWithoutDatabaseAlone(t *testing.T) {
+	p := newPoller(newStore(t), Agent{Name: "h1", API: &fakeAPI{snap: sampleSnap()}})
+	p.PollOnce(t.Context())
+	if h := p.State.Hosts()[0]; h.Units != nil || h.Postgres != nil || !h.Reachable {
+		t.Fatalf("host = %+v", h)
+	}
+}
+
+func TestStateSetKeepsUnitsAndPostgres(t *testing.T) {
+	var s State
+	s.SetUnits("h", []agentapi.Unit{{Name: "a.service"}}, hubNow)
+	s.SetPostgres("h", agentapi.Postgres{Up: true, Connections: map[string]int{"idle": 1}}, hubNow)
+	s.Set("h", sampleSnap(), hubNow)
+	s.Fail("h", errors.New("x"), hubNow)
+	if h := s.Hosts()[0]; len(h.Units) != 1 || h.Postgres == nil {
+		t.Fatalf("lost: %+v", h)
+	}
+}

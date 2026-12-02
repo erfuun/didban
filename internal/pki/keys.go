@@ -83,18 +83,10 @@ func Init(outDir string, hubIP net.IP, agents []AgentSpec) error {
 		}},
 	}
 	for _, a := range agents {
-		t := x509.Certificate{
-			Subject:     pkix.Name{CommonName: a.Name},
-			DNSNames:    []string{a.Name},
-			ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		}
-		if a.IP != nil {
-			t.IPAddresses = []net.IP{a.IP}
-		}
 		leaves = append(leaves, struct {
 			base string
 			tmpl x509.Certificate
-		}{"agent-" + a.Name, t})
+		}{"agent-" + a.Name, agentTemplate(a)})
 	}
 	for _, l := range leaves {
 		tmpl := l.tmpl
@@ -112,6 +104,85 @@ func Init(outDir string, hubIP net.IP, agents []AgentSpec) error {
 		files = append(files, pair...)
 	}
 	return writeAll(outDir, files)
+}
+
+// agentTemplate is the certificate an agent presents to the hub.
+func agentTemplate(a AgentSpec) x509.Certificate {
+	t := x509.Certificate{
+		Subject:     pkix.Name{CommonName: a.Name},
+		DNSNames:    []string{a.Name},
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if a.IP != nil {
+		t.IPAddresses = []net.IP{a.IP}
+	}
+	return t
+}
+
+// AddAgent issues a certificate for one more agent from the CA that Init
+// wrote to dir, so a host can be added without replacing the CA or any
+// certificate already deployed. It writes agent-NAME.crt and agent-NAME.key
+// and refuses to overwrite either.
+func AddAgent(dir string, a AgentSpec) error {
+	if !agentNameRE.MatchString(a.Name) {
+		return fmt.Errorf("pki: invalid agent name %q", a.Name)
+	}
+	caCert, caKey, err := loadCA(dir)
+	if err != nil {
+		return err
+	}
+	tmpl := agentTemplate(a)
+	now := time.Now()
+	tmpl.NotBefore = now.Add(-time.Minute)
+	tmpl.NotAfter = now.Add(leafLifetime)
+	if tmpl.NotAfter.After(caCert.NotAfter) {
+		tmpl.NotAfter = caCert.NotAfter
+	}
+	tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+	certPEM, key, err := signLeaf(&tmpl, caCert, caKey)
+	if err != nil {
+		return err
+	}
+	files, err := pemPair("agent-"+a.Name, certPEM, key)
+	if err != nil {
+		return err
+	}
+	return writeAll(dir, files)
+}
+
+// loadCA reads ca.crt and ca.key from dir and checks that they belong together.
+func loadCA(dir string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
+	certPEM, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("pki: read CA certificate: %w", err)
+	}
+	keyPEM, err := os.ReadFile(filepath.Join(dir, "ca.key"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("pki: read CA key: %w", err)
+	}
+	cb, _ := pem.Decode(certPEM)
+	kb, _ := pem.Decode(keyPEM)
+	if cb == nil || cb.Type != "CERTIFICATE" || kb == nil || kb.Type != "EC PRIVATE KEY" {
+		return nil, nil, errors.New("pki: ca.crt or ca.key is not a PEM certificate and EC private key")
+	}
+	cert, err := x509.ParseCertificate(cb.Bytes)
+	if err != nil {
+		return nil, nil, fmt.Errorf("pki: parse CA certificate: %w", err)
+	}
+	key, err := x509.ParseECPrivateKey(kb.Bytes)
+	if err != nil {
+		return nil, nil, fmt.Errorf("pki: parse CA key: %w", err)
+	}
+	if !cert.IsCA {
+		return nil, nil, errors.New("pki: ca.crt is not a CA certificate")
+	}
+	if pub, ok := cert.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&key.PublicKey) {
+		return nil, nil, errors.New("pki: ca.key does not belong to ca.crt")
+	}
+	if time.Now().After(cert.NotAfter) {
+		return nil, nil, errors.New("pki: the CA certificate has expired")
+	}
+	return cert, key, nil
 }
 
 func newCA() (*x509.Certificate, *ecdsa.PrivateKey, []byte, error) {

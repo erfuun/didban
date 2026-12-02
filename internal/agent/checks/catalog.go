@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -24,6 +25,8 @@ const (
 	everyMinute       = time.Minute
 	asyncInterval     = 5 * time.Minute
 	searchInterval    = 15 * time.Minute
+	pgInterval        = 30 * time.Second
+	backupInterval    = 5 * time.Minute
 	rabbitLabelSuffix = " queues"
 )
 
@@ -32,6 +35,12 @@ const (
 type Deps struct {
 	Exec  Executor
 	Units UnitSource
+	// PGPing connects to PostgreSQL and runs SELECT 1.
+	PGPing func(ctx context.Context) error
+	// BackupUnits lists the units matching BackupPatterns.
+	BackupUnits UnitLister
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
 }
 
 // Catalog returns the checks that cfg enables.
@@ -64,6 +73,28 @@ func Catalog(cfg config.Checks, d Deps) ([]Check, error) {
 		out = append(out, Check{
 			ID: "deploy-runner", Label: "Deploy runner",
 			Interval: everyMinute, Timeout: systemdTimeout, Run: RunnerUnits(d.Units, RunnerUnitsPattern),
+		})
+	}
+	if cfg.Postgres {
+		if d.PGPing == nil {
+			return nil, errors.New("checks.postgres is on but no PostgreSQL connection is available")
+		}
+		out = append(out, Check{
+			ID: "postgres", Label: "PostgreSQL",
+			Interval: pgInterval, Timeout: probeTimeout, Run: PostgresUp(d.PGPing),
+		})
+	}
+	if cfg.Backups {
+		if d.BackupUnits == nil {
+			return nil, errors.New("checks.backups is on but no systemd source is available")
+		}
+		now := d.Now
+		if now == nil {
+			now = time.Now
+		}
+		out = append(out, Check{
+			ID: "backups", Label: "Backups",
+			Interval: backupInterval, Timeout: systemdTimeout, Run: Backups(d.BackupUnits, now),
 		})
 	}
 	if cfg.Exec {

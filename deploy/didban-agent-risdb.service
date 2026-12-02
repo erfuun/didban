@@ -1,0 +1,29 @@
+[Unit]
+Description=Didban agent (risdb)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=didban
+Group=didban
+# Read access to the journal, for the postgres and backup unit logs.
+SupplementaryGroups=systemd-journal
+ExecStart=/usr/local/bin/didban agent -config /etc/didban/agent.json
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+# It listens on TCP, talks to PostgreSQL on a unix socket and to systemd on
+# D-Bus (also a unix socket), and runs journalctl. Nothing else.
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+# The agent writes no file: its config, keys and the PostgreSQL socket are
+# read, and PrivateTmp covers journalctl's scratch space.
+
+[Install]
+WantedBy=multi-user.target

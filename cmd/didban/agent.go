@@ -17,6 +17,9 @@ import (
 	"didban/internal/agent/docker"
 	"didban/internal/agent/dockerexec"
 	"didban/internal/agent/host"
+	"didban/internal/agent/journal"
+	"didban/internal/agent/postgres"
+	"didban/internal/agent/systemd"
 	"didban/internal/config"
 	"didban/internal/pki"
 )
@@ -74,6 +77,13 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		if cfg.Checks.Systemd {
 			deps.Units = checks.DBusUnits{}
 		}
+		if cfg.Checks.Backups {
+			deps.BackupUnits = systemd.Reader{Bus: systemd.DBus{}, Patterns: checks.BackupPatterns}
+		}
+		if cfg.Checks.Postgres {
+			pgc := postgres.Config{SocketDir: cfg.Postgres.SocketDir, Port: cfg.Postgres.Port, User: cfg.Postgres.User, Database: cfg.Postgres.Database}
+			deps.PGPing = func(ctx context.Context) error { return postgres.Ping(ctx, pgc) }
+		}
 		if cfg.Checks.Exec {
 			// Fails at startup, not at the first run, in a noexec build.
 			ex, err := dockerexec.New()
@@ -91,12 +101,38 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		go runner.Run(ctx)
 	}
 
+	var unitSrc agent.UnitSource // stays a nil interface when no units are configured
+	if len(cfg.Units) > 0 {
+		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units}
+	}
+
+	var journalSrc agent.JournalSource // stays a nil interface without journald logs
+	if cfg.Journal {
+		// Fails at startup, not at the first poll, in a nojournal build.
+		js, err := journal.New(unitSrc)
+		if err != nil {
+			return fmt.Errorf("journal: %w", err)
+		}
+		journalSrc = js
+	}
+
+	var pgSrc agent.PostgresSource // stays a nil interface without a database
+	if pg := cfg.Postgres; pg != nil {
+		col := &postgres.Collector{Config: postgres.Config{
+			SocketDir: pg.SocketDir, Port: pg.Port, User: pg.User, Database: pg.Database,
+		}}
+		pgSrc = col
+		go col.Run(ctx)
+	}
+
 	ln, err := agent.Listen(cfg.Listen)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
-		Handler:   agent.NewServer(cfg.Name, hostR, dockerSrc, checkSrc),
+		Handler: agent.NewServerWith(agent.Options{
+			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc, Postgres: pgSrc, Journal: journalSrc,
+		}),
 		TLSConfig: tlsCfg,
 		// No WriteTimeout: log follows are long-lived.
 		ReadHeaderTimeout: 10 * time.Second,

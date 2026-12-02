@@ -169,3 +169,64 @@ func TestLoadAgentChecksValidation(t *testing.T) {
 		t.Error("unknown check capability must be rejected")
 	}
 }
+
+func TestLoadAgentUnitPatterns(t *testing.T) {
+	with := func(units string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "units": `+units+`,`, 1)
+	}
+	a, err := LoadAgent(writeFile(t, with(`["postgresql@16-main.service", "afraz-backup-*", "afraz-pgbackrest-?.timer"]`)))
+	if err != nil || len(a.Units) != 3 {
+		t.Fatalf("units = %v, %v", a.Units, err)
+	}
+	for _, bad := range []string{`["a b"]`, `["x;y"]`, `[""]`, `["../x"]`, `["a\\b"]`} {
+		if _, err := LoadAgent(writeFile(t, with(bad))); err == nil || !strings.Contains(err.Error(), "units[0]") {
+			t.Errorf("%s: err = %v", bad, err)
+		}
+	}
+}
+
+func TestLoadAgentPostgresDefaultsAndValidation(t *testing.T) {
+	with := func(pg string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "postgres": `+pg+`,`, 1)
+	}
+	a, err := LoadAgent(writeFile(t, with(`{}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pg := a.Postgres; pg == nil || pg.SocketDir != "/var/run/postgresql" || pg.User != "didban" || pg.Database != "postgres" {
+		t.Errorf("defaults = %+v", a.Postgres)
+	}
+	for _, bad := range []string{`{"socket_dir": "run/pg"}`, `{"user": "a b"}`, `{"database": "x;drop"}`, `{"user": "1abc"}`} {
+		if _, err := LoadAgent(writeFile(t, with(bad))); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	a, err = LoadAgent(writeFile(t, agentOK))
+	if err != nil || a.Postgres != nil {
+		t.Errorf("no postgres block must stay nil: %+v %v", a.Postgres, err)
+	}
+}
+
+func TestLoadAgentJournalNeedsUnits(t *testing.T) {
+	body := strings.Replace(agentOK, `"docker": true,`, `"docker": true, "journal": true,`, 1)
+	if _, err := LoadAgent(writeFile(t, body)); err == nil || !strings.Contains(err.Error(), "journal needs units") {
+		t.Errorf("err = %v", err)
+	}
+	body = strings.Replace(body, `"journal": true,`, `"journal": true, "units": ["pg.service"],`, 1)
+	if a, err := LoadAgent(writeFile(t, body)); err != nil || !a.Journal {
+		t.Errorf("a = %+v, err = %v", a.Journal, err)
+	}
+}
+
+func TestLoadAgentChecksPostgresNeedsBlock(t *testing.T) {
+	with := func(extra string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, `+extra+`,`, 1)
+	}
+	if _, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true}`))); err == nil || !strings.Contains(err.Error(), "checks.postgres needs") {
+		t.Errorf("err = %v", err)
+	}
+	a, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true, "backups": true}, "postgres": {}`)))
+	if err != nil || !a.Checks.Postgres || !a.Checks.Backups || !a.Checks.Any() {
+		t.Errorf("a = %+v, err = %v", a.Checks, err)
+	}
+}

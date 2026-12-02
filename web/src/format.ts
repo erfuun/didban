@@ -54,6 +54,30 @@ export function timeAgo(d: Date, now: Date): string {
   return copy.format.daysAgo(days);
 }
 
+/** Formats how long after `now` the date `d` is, e.g. `in 3 h`; a past date is "due now". */
+export function timeUntil(d: Date, now: Date): string {
+  const sec = Math.floor((d.getTime() - now.getTime()) / 1000);
+  if (sec <= 0) return copy.format.due;
+  const min = Math.max(1, Math.floor(sec / 60));
+  if (min < 60) return copy.format.inMin(min);
+  const hours = Math.floor(min / 60);
+  if (hours < 48) return copy.format.inHours(hours);
+  return copy.format.inDays(Math.floor(hours / 24));
+}
+
+/** True for the hub's zero time, which stands for "never", and for anything unparsable. */
+export function isNever(iso: string): boolean {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) || t < 0;
+}
+
+/** How long after `now` the RFC 3339 time `iso` is; undefined when it never happens. */
+export function until(iso: string, now: number): string | undefined {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t) || t < 0) return undefined;
+  return timeUntil(new Date(t), new Date(now));
+}
+
 /** Formats a plain figure with a fixed number of decimals, e.g. a load average `1.25`. */
 export function decimal(n: number, digits = 2): string {
   return n.toFixed(digits);
@@ -216,4 +240,9 @@ export function exactTime(iso: string, now: number): string | undefined {
   return relative(iso, now) === undefined
     ? undefined
     : new Date(iso).toLocaleString();
+}
+
+/** `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` is more than anyone needs to read. */
+export function shortVersion(v: string): string {
+  return v.split(" ")[0] ?? v;
 }

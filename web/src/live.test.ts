@@ -24,6 +24,7 @@ function ev(n: number): LogEvent {
     level: "info",
     text: String(n),
     fingerprint: "",
+    source: "docker",
   };
 }
 

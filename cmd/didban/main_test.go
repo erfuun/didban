@@ -100,3 +100,35 @@ func TestUserSetPasswordRejectsShortAndUsage(t *testing.T) {
 		t.Fatalf("no subcommand exit %d, want 2", code)
 	}
 }
+
+func TestKeysAddAgentCommand(t *testing.T) {
+	dir := t.TempDir()
+	var out, errb bytes.Buffer
+	if code := cmdKeys([]string{"init", "-out", dir, "-hub-ip", "192.168.51.33", "-agent", "risweb"}, &out, &errb); code != 0 {
+		t.Fatalf("init: %d %s", code, errb.String())
+	}
+	out.Reset()
+	if code := cmdKeys([]string{"add-agent", "-dir", dir, "-agent", "risdb=10.0.200.42"}, &out, &errb); code != 0 {
+		t.Fatalf("add-agent: %d %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "agent-risdb.crt") {
+		t.Errorf("out = %q", out.String())
+	}
+	for _, f := range []string{"agent-risdb.crt", "agent-risdb.key"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Error(err)
+		}
+	}
+	errb.Reset()
+	if code := cmdKeys([]string{"add-agent", "-dir", dir, "-agent", "risdb"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "refusing to overwrite") {
+		t.Errorf("repeat: %d %q", code, errb.String())
+	}
+	for _, args := range [][]string{
+		{"add-agent"}, {"add-agent", "-dir", dir}, {"add-agent", "-agent", "x"},
+		{"add-agent", "-dir", dir, "-agent", "a", "-agent", "b"}, {"add-agent", "-dir", dir, "-agent", "x=nope"},
+	} {
+		if code := cmdKeys(args, &out, &errb); code != 2 {
+			t.Errorf("%v: exit %d, want 2", args, code)
+		}
+	}
+}

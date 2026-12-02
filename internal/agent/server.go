@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"didban/internal/agent/journal"
 	"didban/internal/agentapi"
 	"didban/internal/config"
 )
@@ -36,10 +37,32 @@ type CheckSource interface {
 	Results() []agentapi.CheckResult
 }
 
+// UnitSource lists the configured systemd units. A nil UnitSource means the
+// agent reports no units.
+type UnitSource interface {
+	Units(ctx context.Context) ([]agentapi.Unit, error)
+}
+
+// JournalSource serves the journald log streams of systemd units. Its stream
+// IDs all start with journal.StreamPrefix.
+type JournalSource interface {
+	Streams(ctx context.Context) ([]agentapi.Stream, error)
+	Logs(ctx context.Context, id string, since time.Time, follow bool) (<-chan agentapi.LogLine, <-chan error)
+}
+
+// PostgresSource holds the latest PostgreSQL statistics; false means none has
+// been collected yet.
+type PostgresSource interface {
+	Postgres() (agentapi.Postgres, bool)
+}
+
 type server struct {
-	name   string
-	docker DockerSource
-	checks CheckSource // nil when no check capability is enabled
+	journal JournalSource
+	pg      PostgresSource
+	units   UnitSource
+	name    string
+	docker  DockerSource
+	checks  CheckSource // nil when no check capability is enabled
 
 	// host.Reader keeps CPU deltas between calls, so reads are serialized.
 	hostMu sync.Mutex
@@ -50,16 +73,40 @@ type server struct {
 // other methods with 405. The agent has no write or exec endpoints.
 // checkSrc may be nil: the endpoint then lists no checks.
 func NewServer(name string, hostR HostReader, dockerSrc DockerSource, checkSrc ...CheckSource) http.Handler {
-	s := &server{name: name, host: hostR, docker: dockerSrc}
-	if len(checkSrc) > 0 {
-		s.checks = checkSrc[0]
+	return NewServerWith(Options{Name: name, Host: hostR, Docker: dockerSrc, Checks: first(checkSrc)})
+}
+
+func first(cs []CheckSource) CheckSource {
+	if len(cs) > 0 {
+		return cs[0]
 	}
+	return nil
+}
+
+// Options wires an agent server. Host is required; every other source may be nil.
+type Options struct {
+	Name   string
+	Host   HostReader
+	Docker DockerSource
+	Checks CheckSource
+	Units  UnitSource
+	// Postgres is nil on hosts without a database.
+	Postgres PostgresSource
+	// Journal is nil unless journald logs are enabled.
+	Journal JournalSource
+}
+
+// NewServerWith returns the agent API handler for opt.
+func NewServerWith(opt Options) http.Handler {
+	s := &server{name: opt.Name, host: opt.Host, docker: opt.Docker, checks: opt.Checks, units: opt.Units, pg: opt.Postgres, journal: opt.Journal}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/info", getOnly(s.info))
 	mux.HandleFunc("/v1/snapshot", getOnly(s.snapshot))
 	mux.HandleFunc("/v1/streams", getOnly(s.streams))
 	mux.HandleFunc("/v1/logs", getOnly(s.logs))
 	mux.HandleFunc("/v1/checks", getOnly(s.checkResults))
+	mux.HandleFunc("/v1/units", getOnly(s.unitStates))
+	mux.HandleFunc("/v1/postgres", getOnly(s.postgres))
 	return mux
 }
 
@@ -95,6 +142,15 @@ func (s *server) info(w http.ResponseWriter, _ *http.Request) {
 	if s.checks != nil {
 		caps = append(caps, "checks")
 	}
+	if s.units != nil {
+		caps = append(caps, "units")
+	}
+	if s.pg != nil {
+		caps = append(caps, "postgres")
+	}
+	if s.journal != nil {
+		caps = append(caps, "journal")
+	}
 	writeJSON(w, agentapi.Info{Name: s.name, Version: agentapi.Version, Capabilities: caps})
 }
 
@@ -106,6 +162,34 @@ func (s *server) checkResults(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	writeJSON(w, out)
+}
+
+func (s *server) unitStates(w http.ResponseWriter, r *http.Request) {
+	out := []agentapi.Unit{}
+	if s.units != nil {
+		us, err := s.units.Units(r.Context())
+		if err != nil {
+			fail(w, "list units", err)
+			return
+		}
+		if us != nil {
+			out = us
+		}
+	}
+	writeJSON(w, out)
+}
+
+func (s *server) postgres(w http.ResponseWriter, _ *http.Request) {
+	if s.pg == nil {
+		http.Error(w, "postgres is not configured", http.StatusNotFound)
+		return
+	}
+	p, ok := s.pg.Postgres()
+	if !ok {
+		http.Error(w, "no postgres statistics yet", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, p)
 }
 
 func (s *server) snapshot(w http.ResponseWriter, r *http.Request) {
@@ -129,23 +213,43 @@ func (s *server) snapshot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, agentapi.Snapshot{Time: time.Now().UTC(), Host: hs, Containers: containers})
 }
 
-func (s *server) streams(w http.ResponseWriter, r *http.Request) {
+// allStreams lists the Docker and journald streams. A failure in one source
+// fails the listing: a partial list would make the hub think streams ended.
+func (s *server) allStreams(ctx context.Context) ([]agentapi.Stream, error) {
 	out := []agentapi.Stream{}
 	if s.docker != nil {
-		var err error
-		if out, err = s.docker.Streams(r.Context()); err != nil {
-			fail(w, "list streams", err)
-			return
+		ds, err := s.docker.Streams(ctx)
+		if err != nil {
+			return nil, err
 		}
-		if out == nil {
-			out = []agentapi.Stream{}
+		for _, st := range ds {
+			if st.Source == "" {
+				st.Source = "docker"
+			}
+			out = append(out, st)
 		}
+	}
+	if s.journal != nil {
+		js, err := s.journal.Streams(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, js...)
+	}
+	return out, nil
+}
+
+func (s *server) streams(w http.ResponseWriter, r *http.Request) {
+	out, err := s.allStreams(r.Context())
+	if err != nil {
+		fail(w, "list streams", err)
+		return
 	}
 	writeJSON(w, out)
 }
 
 func (s *server) logs(w http.ResponseWriter, r *http.Request) {
-	if s.docker == nil {
+	if s.docker == nil && s.journal == nil {
 		http.Error(w, "unknown stream", http.StatusNotFound)
 		return
 	}
@@ -154,9 +258,9 @@ func (s *server) logs(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "since must be an RFC 3339 timestamp", http.StatusBadRequest)
 		return
 	}
-	// Only names from the current stream list ever reach the Docker API.
+	// Only names from the current stream list ever reach Docker or journalctl.
 	id := r.URL.Query().Get("stream")
-	known, err := s.docker.Streams(r.Context())
+	known, err := s.allStreams(r.Context())
 	if err != nil {
 		fail(w, "list streams", err)
 		return
@@ -177,7 +281,13 @@ func (s *server) logs(w http.ResponseWriter, r *http.Request) {
 	// block on a consumer that is gone.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	lines, errs := s.docker.Logs(ctx, id, since, true)
+	var lines <-chan agentapi.LogLine
+	var errs <-chan error
+	if journal.Owns(id) {
+		lines, errs = s.journal.Logs(ctx, id, since, true)
+	} else {
+		lines, errs = s.docker.Logs(ctx, id, since, true)
+	}
 
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.WriteHeader(http.StatusOK)

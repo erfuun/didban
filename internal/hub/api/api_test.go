@@ -771,6 +771,15 @@ func TestWireNames(t *testing.T) {
 		{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: "ok", IntervalSec: 60},
 		{ID: "deploy-runner", Status: "ok", IntervalSec: 60},
 	}, e.now)
+	e.state.SetUnits("risweb", []agentapi.Unit{
+		{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "success"},
+		{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active", Triggers: "afraz-backup-full.service"},
+	}, e.now)
+	e.state.SetPostgres("risweb", agentapi.Postgres{
+		Up: true, Version: "16.4", MaxConnections: 100, Connections: map[string]int{"active": 2},
+		LongestQuery: &agentapi.PGActivity{DurationSec: 3, Query: "SELECT 1"},
+		Databases:    []agentapi.PGDatabase{{Name: "afraz", SizeBytes: 10}}, CollectedAt: e.now,
+	}, e.now)
 	if err := e.store.SaveSnapshot(ctx, "risweb", snap); err != nil {
 		t.Fatal(err)
 	}
@@ -795,14 +804,17 @@ func TestWireNames(t *testing.T) {
 		return b
 	}
 	const (
-		app     = "checks label project revision services status"
-		service = "container cpuPercent health host memBytes memLimit project restartCount revision service state status uptimeSec"
-		host    = "checks cpuPercent cpuSpark diskMaxPercent lastError lastSeen load1 memUsedPercent name numCpu reachable stale"
-		errView = "count count24h firstSeen id lastSeen project services spark24h status title"
-		check   = "detail host id label metrics project service stale status summary updatedAt"
-		event   = "container fingerprint host level project service text time"
+		app      = "checks label project revision services status"
+		service  = "container cpuPercent health host memBytes memLimit project restartCount revision service state status uptimeSec"
+		host     = "checks cpuPercent cpuSpark diskMaxPercent lastError lastSeen load1 memUsedPercent name numCpu reachable stale units"
+		errView  = "count count24h firstSeen id lastSeen project services spark24h status title"
+		check    = "detail host id label metrics project service stale status summary updatedAt"
+		unit     = "active description exitCode finishedAt kind lastTrigger logService name nextElapse result stale startedAt status sub triggers"
+		postgres = "connections connectionsPercent connectionsTotal databases error idleInTransaction longestQuery longestXact maxConnections stale status up updatedAt version waitingLocks warning"
+		event    = "container fingerprint host level project service source text time"
 	)
 	ov := body("/api/overview")
+	dbD := body("/api/database")
 	logs := body("/api/logs?host=risweb")
 	hostD := body("/api/hosts/risweb?range=24h")
 	svcD := body("/api/apps/afraz-prod/web")
@@ -819,6 +831,13 @@ func TestWireNames(t *testing.T) {
 		{ov, []any{"hosts", 0}, host},
 		{ov, []any{"apps", 0, "checks", 0}, check},
 		{ov, []any{"hosts", 0, "checks", 0}, check},
+		{ov, []any{"hosts", 0, "units", 0}, unit},
+		{dbD, nil, "hosts"},
+		{dbD, []any{"hosts", 0}, "backups checks host postgres reachable stale"},
+		{dbD, []any{"hosts", 0, "postgres"}, postgres},
+		{dbD, []any{"hosts", 0, "postgres", "databases", 0}, "cacheHitRatio deadlocks name sizeBytes tempBytes"},
+		{dbD, []any{"hosts", 0, "postgres", "longestQuery"}, "application database durationSec query state"},
+		{dbD, []any{"hosts", 0, "backups", 0}, "active exitCode finishedAt logService name nextRun result status"},
 		{ov, []any{"topErrors", 0}, errView},
 		{body("/api/apps/afraz-prod"), nil, "app errors"},
 		{svcD, nil, "checks errors series service"},
@@ -1057,5 +1076,127 @@ func TestChecksOfAbsentAppStillShowAnApp(t *testing.T) {
 	ov := decodeOverview(t, e)
 	if len(ov.Apps) != 1 || ov.Apps[0].Project != "other-prod" || len(ov.Apps[0].Checks) != 1 {
 		t.Errorf("apps = %+v", ov.Apps)
+	}
+}
+
+func TestUnitStatus(t *testing.T) {
+	cases := []struct {
+		u    agentapi.Unit
+		want string
+	}{
+		{agentapi.Unit{Name: "postgresql@16-main.service", Kind: "service", Active: "active", Result: "success"}, statusOK},
+		{agentapi.Unit{Name: "postgresql@16-main.service", Kind: "service", Active: "inactive", Result: "success"}, statusDown},
+		{agentapi.Unit{Name: "x.service", Kind: "service", Active: "failed"}, statusDown},
+		{agentapi.Unit{Name: "x.service", Kind: "service", Active: "active", Result: "exit-code"}, statusDown},
+		{agentapi.Unit{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "success"}, statusOK},
+		{agentapi.Unit{Name: "afraz-backup-full.service", Kind: "service", Active: "activating", Result: "success"}, statusOK},
+		{agentapi.Unit{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "exit-code"}, statusDown},
+		{agentapi.Unit{Name: "x.service", Kind: "service", Active: "activating", Result: "success"}, statusWarn},
+		{agentapi.Unit{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active"}, statusOK},
+		{agentapi.Unit{Name: "afraz-backup-full.timer", Kind: "timer", Active: "inactive"}, statusDown},
+		{agentapi.Unit{Name: "x.mount", Kind: "other", Active: "active"}, statusOK},
+		{agentapi.Unit{Name: "x.mount", Kind: "other", Active: "inactive"}, statusWarn},
+	}
+	for _, c := range cases {
+		if got := unitStatus(c.u); got != c.want {
+			t.Errorf("%s %s/%s: %s, want %s", c.u.Name, c.u.Active, c.u.Result, got, c.want)
+		}
+	}
+}
+
+func TestPostgresViewStatus(t *testing.T) {
+	now := time.Now()
+	base := agentapi.Postgres{Up: true, MaxConnections: 100, Connections: map[string]int{"active": 3, "idle": 7}}
+	if v := postgresView(base, now, now); v.Status != statusOK || v.ConnectionsTotal != 10 || v.ConnectionsPercent != 10 {
+		t.Errorf("ok = %+v", v)
+	}
+	down := postgresView(agentapi.Postgres{Up: false, Error: "connection refused"}, now, now)
+	if down.Status != statusDown || down.Error != "connection refused" {
+		t.Errorf("down = %+v", down)
+	}
+	busy := base
+	busy.Connections = map[string]int{"active": 85}
+	if v := postgresView(busy, now, now); v.Status != statusWarn || !strings.Contains(v.Warning, "85 of 100") {
+		t.Errorf("busy = %+v", v)
+	}
+	long := base
+	long.LongestXact = &agentapi.PGActivity{DurationSec: 16 * 60}
+	if v := postgresView(long, now, now); v.Status != statusWarn || !strings.Contains(v.Warning, "16m") {
+		t.Errorf("long xact = %+v", v)
+	}
+	short := base
+	short.LongestXact = &agentapi.PGActivity{DurationSec: 14 * 60}
+	if v := postgresView(short, now, now); v.Status != statusOK {
+		t.Errorf("14 minutes is fine: %+v", v)
+	}
+	if v := postgresView(base, now.Add(-2*time.Minute), now); v.Status != statusWarn || !v.Stale {
+		t.Errorf("stale = %+v", v)
+	}
+	if v := postgresView(agentapi.Postgres{Up: true}, now, now); v.Connections == nil || v.Databases == nil || v.ConnectionsPercent != 0 {
+		t.Errorf("empty = %+v", v)
+	}
+}
+
+func TestDatabaseEndpoint(t *testing.T) {
+	e := newEnv(t)
+	var r DatabaseResult
+	if err := json.NewDecoder(e.get("/api/database").Body).Decode(&r); err != nil || r.Hosts == nil || len(r.Hosts) != 0 {
+		t.Fatalf("empty = %+v, %v", r, err)
+	}
+	e.state.Set("risweb", hostSnap(), e.now) // a host without a database stays out
+	e.state.Set("risdb", hostSnap(), e.now)
+	next := e.now.Add(3 * time.Hour)
+	e.state.SetUnits("risdb", []agentapi.Unit{
+		{Name: "postgresql@16-main.service", Kind: "service", Active: "active", Result: "success"},
+		{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "exit-code", ExitCode: 2, FinishedAt: e.now.Add(-time.Hour)},
+		{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active", NextElapse: next, Triggers: "afraz-backup-full.service"},
+		{Name: "afraz-pgbackrest-verify.service", Kind: "service", Active: "inactive", Result: "success"},
+	}, e.now)
+	e.state.SetPostgres("risdb", agentapi.Postgres{Up: true, Version: "16.4", MaxConnections: 100}, e.now)
+	e.state.SetChecks("risdb", []agentapi.CheckResult{
+		{ID: "postgres", Status: agentapi.CheckOK, IntervalSec: 30},
+		{ID: "backups", Status: agentapi.CheckFail, Summary: "afraz-backup-full.service failed (exit-code)", IntervalSec: 300},
+		{ID: "deploy-runner", Status: agentapi.CheckOK, IntervalSec: 60},
+	}, e.now)
+
+	if err := json.NewDecoder(e.get("/api/database").Body).Decode(&r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Hosts) != 1 || r.Hosts[0].Host != "risdb" {
+		t.Fatalf("hosts = %+v", r.Hosts)
+	}
+	h := r.Hosts[0]
+	if h.Postgres == nil || h.Postgres.Status != statusOK || h.Postgres.Version != "16.4" {
+		t.Errorf("postgres = %+v", h.Postgres)
+	}
+	if len(h.Backups) != 2 || h.Backups[0].Name != "afraz-backup-full.service" || h.Backups[0].Status != statusDown ||
+		!h.Backups[0].NextRun.Equal(next) || h.Backups[0].ExitCode != 2 || h.Backups[0].LogService != "afraz-backup-full" {
+		t.Errorf("backups = %+v", h.Backups)
+	}
+	if h.Backups[1].Status != statusOK || !h.Backups[1].NextRun.IsZero() {
+		t.Errorf("verify = %+v", h.Backups[1])
+	}
+	if len(h.Checks) != 2 || h.Checks[0].ID != "postgres" || h.Checks[1].ID != "backups" || h.Checks[1].Status != statusDown {
+		t.Errorf("checks = %+v", h.Checks)
+	}
+
+	// The host's unit list reaches the overview, for the Logs page.
+	var ov Overview
+	if err := json.NewDecoder(e.get("/api/overview").Body).Decode(&ov); err != nil {
+		t.Fatal(err)
+	}
+	var units []UnitView
+	for _, hv := range ov.Hosts {
+		if hv.Name == "risdb" {
+			units = hv.Units
+		}
+	}
+	if len(units) != 4 || units[3].Name != "postgresql@16-main.service" || units[3].LogService != "postgresql-16-main" {
+		t.Errorf("units = %+v", units)
+	}
+	for _, u := range units {
+		if u.Kind == "timer" && u.LogService != "" {
+			t.Errorf("a timer has no logs: %+v", u)
+		}
 	}
 }

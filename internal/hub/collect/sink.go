@@ -16,9 +16,11 @@ import (
 // LogEvent is one assembled log event as served by the live view and log queries.
 type LogEvent struct {
 	Host, Project, Service, Container string
-	Time                              time.Time
-	Level                             string
-	Text, Fingerprint                 string
+	// Source is "docker" or "journald".
+	Source            string
+	Time              time.Time
+	Level             string
+	Text, Fingerprint string
 }
 
 // LokiAdder buffers an entry for Loki; false means it was dropped.
@@ -73,19 +75,23 @@ func (s *Sink) Handle(ctx context.Context, host string, st agentapi.Stream, ev l
 	}
 
 	text, level := ev.Text(), ev.Level.String()
+	source := st.Source
+	if source == "" {
+		source = "docker" // an agent that predates the field
+	}
 	meta := map[string]string{"level": level}
 	if isErr {
 		meta["fingerprint"] = fp.Key
 	}
 	s.Loki.Add(loki.Entry{
-		Labels: loki.Labels{Host: host, Project: st.Project, Service: st.Service, Container: st.Container, Source: "docker"},
+		Labels: loki.Labels{Host: host, Project: st.Project, Service: st.Service, Container: st.Container, Source: source},
 		Time:   ev.Time,
 		Line:   text,
 		Meta:   meta,
 	})
 
 	s.Live.Publish(LogEvent{
-		Host: host, Project: st.Project, Service: st.Service, Container: st.Container,
+		Host: host, Project: st.Project, Service: st.Service, Container: st.Container, Source: source,
 		Time: ev.Time, Level: level, Text: text, Fingerprint: fp.Key,
 	})
 }

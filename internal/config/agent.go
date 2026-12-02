@@ -1,6 +1,10 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
 
 // ServerPKI is the agent's server identity and the CA that signs the hub certificate.
 type ServerPKI struct {
@@ -28,20 +32,52 @@ type Checks struct {
 	// Exec enables the compiled-in commands run inside containers. It needs
 	// Docker, and an agent built with the noexec tag refuses to start with it.
 	Exec bool `json:"exec"`
+	// Postgres enables the "PostgreSQL is up" check. It needs the top-level
+	// postgres block.
+	Postgres bool `json:"postgres"`
+	// Backups enables the check of the backup units (afraz-pgbackrest-*,
+	// afraz-backup-*). It reads systemd over D-Bus.
+	Backups bool `json:"backups"`
 	// RabbitMQ enables the queue check when set.
 	RabbitMQ *RabbitMQ `json:"rabbitmq"`
 }
 
 // Any reports whether at least one check capability is enabled.
-func (c Checks) Any() bool { return c.HTTP || c.Systemd || c.Exec || c.RabbitMQ != nil }
+func (c Checks) Any() bool {
+	return c.HTTP || c.Systemd || c.Exec || c.Postgres || c.Backups || c.RabbitMQ != nil
+}
+
+// Postgres says how the agent reaches the local PostgreSQL over its unix
+// socket. The role needs pg_monitor and nothing else.
+type Postgres struct {
+	SocketDir string `json:"socket_dir"` // default /var/run/postgresql
+	Port      uint16 `json:"port"`       // default 5432; part of the socket's file name
+	User      string `json:"user"`       // default didban
+	Database  string `json:"database"`   // default postgres
+}
+
+// identRE limits role and database names to what a config has any reason to hold.
+var identRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$-]{0,62}$`)
+
+// unitPatternRE limits unit patterns to the characters of a unit name plus
+// the glob characters systemd understands.
+var unitPatternRE = regexp.MustCompile(`^[A-Za-z0-9@._:*?-]{1,128}$`)
 
 // Agent is the agent configuration.
 type Agent struct {
-	Name     string    `json:"name"`
-	Listen   string    `json:"listen"`
-	ProcRoot string    `json:"proc_root"`
-	Docker   bool      `json:"docker"`
-	Checks   Checks    `json:"checks"`
+	Name     string `json:"name"`
+	Listen   string `json:"listen"`
+	ProcRoot string `json:"proc_root"`
+	Docker   bool   `json:"docker"`
+	Checks   Checks `json:"checks"`
+	// Units are glob patterns of the systemd units to report, for example
+	// "postgresql@16-main.service" or "afraz-backup-*". Empty means none.
+	Units []string `json:"units"`
+	// Journal serves the logs of the configured service units. It needs Units,
+	// runs journalctl, and an agent built with the nojournal tag refuses to start with it.
+	Journal bool `json:"journal"`
+	// Postgres, when set, makes the agent report PostgreSQL statistics.
+	Postgres *Postgres `json:"postgres"`
 	TLS      ServerPKI `json:"tls"`
 }
 
@@ -67,6 +103,34 @@ func LoadAgent(path string) (Agent, error) {
 	}
 	if _, _, err := ParseAddress(a.Listen); err != nil {
 		return Agent{}, fmt.Errorf("agent config %s: listen: %w", path, err)
+	}
+	for i, u := range a.Units {
+		if !unitPatternRE.MatchString(u) {
+			return Agent{}, fmt.Errorf("agent config %s: units[%d] %q is not a unit name pattern", path, i, u)
+		}
+	}
+	if pg := a.Postgres; pg != nil {
+		if pg.SocketDir == "" {
+			pg.SocketDir = "/var/run/postgresql"
+		}
+		if pg.User == "" {
+			pg.User = "didban"
+		}
+		if pg.Database == "" {
+			pg.Database = "postgres"
+		}
+		if !strings.HasPrefix(pg.SocketDir, "/") {
+			return Agent{}, fmt.Errorf("agent config %s: postgres.socket_dir %q must be an absolute path", path, pg.SocketDir)
+		}
+		if !identRE.MatchString(pg.User) || !identRE.MatchString(pg.Database) {
+			return Agent{}, fmt.Errorf("agent config %s: postgres.user and postgres.database must be plain names", path)
+		}
+	}
+	if a.Checks.Postgres && a.Postgres == nil {
+		return Agent{}, fmt.Errorf("agent config %s: checks.postgres needs the postgres block", path)
+	}
+	if a.Journal && len(a.Units) == 0 {
+		return Agent{}, fmt.Errorf("agent config %s: journal needs units to be set", path)
 	}
 	if a.Checks.Exec && !a.Docker {
 		return Agent{}, fmt.Errorf("agent config %s: checks.exec needs docker to be true", path)

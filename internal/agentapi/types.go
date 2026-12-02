@@ -74,6 +74,10 @@ type Stream struct {
 	Service   string `json:"service"`
 	Container string `json:"container"`
 	Running   bool   `json:"running"`
+	// Source is "docker" or "journald"; an agent that predates it sends "".
+	Source string `json:"source,omitempty"`
+	// Unit is the systemd unit of a journald stream.
+	Unit string `json:"unit,omitempty"`
 }
 
 // MaxLineText bounds LogLine.Text in bytes: the agent truncates longer lines.
@@ -86,6 +90,9 @@ type LogLine struct {
 	Time   time.Time `json:"time"`
 	Stream string    `json:"stream"`
 	Text   string    `json:"text"`
+	// Level is set when the source knows it (journald does): error, warning,
+	// info or debug. Empty means the hub reads it from the text.
+	Level string `json:"level,omitempty"`
 }
 
 // Check statuses. A failed probe is "fail"; "warn" means degraded or close to a limit.
@@ -118,3 +125,62 @@ type CheckResult struct {
 
 // MaxCheckDetail bounds CheckResult.Detail in bytes.
 const MaxCheckDetail = 16 << 10
+
+// Unit is the state of one systemd unit, served in a list by GET /v1/units.
+// A time that never happened is the zero time.
+type Unit struct {
+	Name        string `json:"name"` // full unit name, e.g. afraz-backup-full.service
+	Kind        string `json:"kind"` // service, timer or other
+	Description string `json:"description"`
+	Active      string `json:"active"` // ActiveState: active, inactive, failed, activating, ...
+	Sub         string `json:"sub"`    // SubState: running, dead, failed, waiting, ...
+	// Result is a service's outcome of its last run: success, exit-code,
+	// timeout, signal, ... Empty for other kinds.
+	Result      string    `json:"result"`
+	ExitCode    int       `json:"exit_code"`   // services: status of the main process of the last run
+	StartedAt   time.Time `json:"started_at"`  // when the unit last became active
+	FinishedAt  time.Time `json:"finished_at"` // services: when the main process last exited
+	LastTrigger time.Time `json:"last_trigger"`
+	NextElapse  time.Time `json:"next_elapse"` // timers: when it fires next
+	Triggers    string    `json:"triggers"`    // timers: the unit it starts
+}
+
+// MaxQueryText bounds the query text of a PGActivity in characters.
+const MaxQueryText = 200
+
+// PGActivity is one backend, as the longest query or transaction.
+type PGActivity struct {
+	DurationSec float64 `json:"duration_sec"`
+	State       string  `json:"state"`
+	Database    string  `json:"database"`
+	Application string  `json:"application"`
+	Query       string  `json:"query"` // the first MaxQueryText characters
+}
+
+// PGDatabase is one database's size and counters since the statistics reset.
+type PGDatabase struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	// CacheHitRatio is the share of block reads served from cache, 0 to 1;
+	// 1 when nothing was read.
+	CacheHitRatio float64 `json:"cache_hit_ratio"`
+	Deadlocks     int64   `json:"deadlocks"`
+	TempBytes     int64   `json:"temp_bytes"`
+}
+
+// Postgres is served by GET /v1/postgres. When Up is false only Error and
+// CollectedAt are meaningful.
+type Postgres struct {
+	Up             bool           `json:"up"`
+	Error          string         `json:"error"`
+	Version        string         `json:"version"`
+	MaxConnections int            `json:"max_connections"`
+	Connections    map[string]int `json:"connections"` // client backends by state
+	// IdleInTransaction counts backends idle in a transaction, aborted ones too.
+	IdleInTransaction int          `json:"idle_in_transaction"`
+	WaitingLocks      int          `json:"waiting_locks"`
+	LongestQuery      *PGActivity  `json:"longest_query"`
+	LongestXact       *PGActivity  `json:"longest_xact"`
+	Databases         []PGDatabase `json:"databases"`
+	CollectedAt       time.Time    `json:"collected_at"`
+}

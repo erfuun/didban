@@ -1090,3 +1090,35 @@ body {
   margin: -0.25rem 0 1rem;
   color: var(--muted);
 }
+
+/* Database */
+.db-host {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 2rem;
+}
+.db-host-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.query-text {
+  margin: 0.4rem 0 0;
+  padding: 0.6rem;
+  overflow-x: auto;
+  max-height: 10rem;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+.pg-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--color-warning-text, var(--warn));
+  font-weight: 500;
+}

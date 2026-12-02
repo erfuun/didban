@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -364,5 +365,147 @@ func TestChecksEndpoint(t *testing.T) {
 		if rec := get(t, h, m, "/v1/checks"); rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s /v1/checks = %d", m, rec.Code)
 		}
+	}
+}
+
+type fakeUnits struct {
+	us  []agentapi.Unit
+	err error
+}
+
+func (f fakeUnits) Units(context.Context) ([]agentapi.Unit, error) { return f.us, f.err }
+
+func TestUnitsEndpoint(t *testing.T) {
+	h := NewServerWith(Options{Name: "db1", Host: fakeHost{}})
+	rec := get(t, h, http.MethodGet, "/v1/units")
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("no source: %d %q", rec.Code, rec.Body.String())
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); strings.Contains(info.Body.String(), "units") {
+		t.Errorf("units advertised without a source: %s", info.Body.String())
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Units: fakeUnits{us: []agentapi.Unit{{Name: "postgresql@16-main.service", Active: "active"}}}})
+	var got []agentapi.Unit
+	if err := json.Unmarshal(get(t, h, http.MethodGet, "/v1/units").Body.Bytes(), &got); err != nil || len(got) != 1 || got[0].Active != "active" {
+		t.Errorf("units = %v, %v", got, err)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"units"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+	if rec := get(t, h, http.MethodPost, "/v1/units"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST = %d", rec.Code)
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Units: fakeUnits{err: errors.New("secret bus path")}})
+	rec = get(t, h, http.MethodGet, "/v1/units")
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "secret") {
+		t.Errorf("error = %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+type fakePG struct {
+	p  agentapi.Postgres
+	ok bool
+}
+
+func (f fakePG) Postgres() (agentapi.Postgres, bool) { return f.p, f.ok }
+
+func TestPostgresEndpoint(t *testing.T) {
+	h := NewServerWith(Options{Name: "db1", Host: fakeHost{}})
+	if rec := get(t, h, http.MethodGet, "/v1/postgres"); rec.Code != http.StatusNotFound {
+		t.Errorf("not configured = %d", rec.Code)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); strings.Contains(info.Body.String(), "postgres") {
+		t.Errorf("postgres advertised: %s", info.Body.String())
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Postgres: fakePG{}})
+	if rec := get(t, h, http.MethodGet, "/v1/postgres"); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("before the first collection = %d", rec.Code)
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Postgres: fakePG{ok: true, p: agentapi.Postgres{Up: true, Version: "16.4", MaxConnections: 100}}})
+	var got agentapi.Postgres
+	if err := json.Unmarshal(get(t, h, http.MethodGet, "/v1/postgres").Body.Bytes(), &got); err != nil || !got.Up || got.MaxConnections != 100 {
+		t.Errorf("postgres = %+v, %v", got, err)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"postgres"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+	if rec := get(t, h, http.MethodPut, "/v1/postgres"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("PUT = %d", rec.Code)
+	}
+}
+
+type fakeJournal struct {
+	streams []agentapi.Stream
+	lines   []agentapi.LogLine
+	asked   []string
+}
+
+func (f *fakeJournal) Streams(context.Context) ([]agentapi.Stream, error) { return f.streams, nil }
+
+func (f *fakeJournal) Logs(_ context.Context, id string, _ time.Time, _ bool) (<-chan agentapi.LogLine, <-chan error) {
+	f.asked = append(f.asked, id)
+	out := make(chan agentapi.LogLine, len(f.lines))
+	errs := make(chan error)
+	for _, l := range f.lines {
+		out <- l
+	}
+	close(out)
+	close(errs)
+	return out, errs
+}
+
+func TestJournalStreamsMergeWithDocker(t *testing.T) {
+	d := &fakeDocker{streams: []agentapi.Stream{{ID: "web", Running: true}}, lines: []agentapi.LogLine{{Text: "docker line"}}}
+	j := &fakeJournal{
+		streams: []agentapi.Stream{{ID: "unit:pg.service", Running: true, Source: "journald", Unit: "pg.service"}},
+		lines:   []agentapi.LogLine{{Text: "journal line", Level: "error"}},
+	}
+	h := NewServerWith(Options{Name: "x", Host: fakeHost{}, Docker: d, Journal: j})
+
+	var streams []agentapi.Stream
+	if err := json.Unmarshal(get(t, h, http.MethodGet, "/v1/streams").Body.Bytes(), &streams); err != nil {
+		t.Fatal(err)
+	}
+	if len(streams) != 2 || streams[0].ID != "web" || streams[0].Source != "docker" || streams[1].Source != "journald" {
+		t.Errorf("streams = %+v", streams)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"journal"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+
+	since := "&since=2026-01-01T00:00:00Z"
+	rec := get(t, h, http.MethodGet, "/v1/logs?stream=unit:pg.service"+since)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "journal line") || !strings.Contains(rec.Body.String(), `"level":"error"`) {
+		t.Errorf("journal logs = %d %q", rec.Code, rec.Body.String())
+	}
+	if len(j.asked) != 1 || j.asked[0] != "unit:pg.service" || d.logCalls != 0 {
+		t.Errorf("routing: journal %v, docker calls %d", j.asked, d.logCalls)
+	}
+	rec = get(t, h, http.MethodGet, "/v1/logs?stream=web"+since)
+	if !strings.Contains(rec.Body.String(), "docker line") || d.logCalls != 1 || len(j.asked) != 1 {
+		t.Errorf("docker logs = %q (docker calls %d, journal %v)", rec.Body.String(), d.logCalls, j.asked)
+	}
+}
+
+func TestJournalNeverRunsForUnlistedUnits(t *testing.T) {
+	j := &fakeJournal{streams: []agentapi.Stream{{ID: "unit:pg.service", Running: true}}}
+	h := NewServerWith(Options{Name: "x", Host: fakeHost{}, Journal: j})
+	since := "&since=2026-01-01T00:00:00Z"
+	for _, id := range []string{"unit:other.service", "unit:--help", "unit:", "web"} {
+		if rec := get(t, h, http.MethodGet, "/v1/logs?stream="+id+since); rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d", id, rec.Code)
+		}
+	}
+	if len(j.asked) != 0 {
+		t.Errorf("journal was asked for %v", j.asked)
+	}
+	// Without a journal source a journald ID is just unknown.
+	h = NewServerWith(Options{Name: "x", Host: fakeHost{}, Docker: &fakeDocker{}})
+	if rec := get(t, h, http.MethodGet, "/v1/logs?stream=unit:pg.service"+since); rec.Code != http.StatusNotFound {
+		t.Errorf("no journal = %d", rec.Code)
 	}
 }

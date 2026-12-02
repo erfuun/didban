@@ -11,6 +11,7 @@ import {
 } from "@sakaniui/react";
 import {
   IconBug,
+  IconDatabase,
   IconLayoutDashboard,
   IconLogout,
   IconMoon,
@@ -21,7 +22,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNow } from "../hooks";
 import { api, clearMe, getMe } from "../api/client";
-import { overviewQuery } from "../api/queries";
+import { databaseQuery, overviewQuery } from "../api/queries";
 import { copy } from "../copy";
 import { Logo } from "./Logo";
 import { relative } from "../format";
@@ -158,6 +159,8 @@ export function Layout() {
     globalThis.location.assign("/login");
   };
 
+  const databases = useQuery(databaseQuery);
+  const hasDatabase = (databases.data?.hosts.length ?? 0) > 0;
   const onOverview = path === "/" || path.startsWith("/apps");
   return (
     <div className="shell">
@@ -193,6 +196,15 @@ export function Layout() {
               void navigate({ to: "/logs", search: DEFAULT_LOGS_SEARCH })
             }
           />
+          {hasDatabase && (
+            <SidebarItem
+              icon={IconDatabase}
+              collapsed={collapsed}
+              label={copy.database.nav}
+              active={path.startsWith("/database")}
+              onClick={() => void navigate({ to: "/database" })}
+            />
+          )}
           <SidebarItem
             icon={IconBug}
             collapsed={collapsed}

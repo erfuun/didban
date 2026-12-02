@@ -108,6 +108,11 @@ export function FilterBar({ search }: { search: LogsSearch }) {
       for (const s of a.services)
         if (s.host === search.host) names.add(s.service);
     }
+    // A systemd unit's logs are a service of this host too, but of no app.
+    if (!search.project)
+      for (const h of overview.data?.hosts ?? [])
+        if (h.name === search.host)
+          for (const u of h.units) if (u.logService) names.add(u.logService);
     return [...names].sort();
   })();
   const toggle = (list: string[], v: string) =>
