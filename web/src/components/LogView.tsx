@@ -8,6 +8,7 @@ import { count, timeRange } from "../format";
 import { downloadName, eventKey, logsToText, splitContext } from "../logEvents";
 import { type LiveState, appendCapped, subscribeLogs } from "../live";
 import { type LogsSearch, toLiveParams } from "../logsSearch";
+import { mergeOutages } from "../outages";
 import { LogList, LogRow } from "./LogList";
 import { PageState } from "./PageState";
 
@@ -96,10 +97,11 @@ function ContextPanel({
   );
 }
 
+/** One notice per merged host outage; spans equal to the minute show once. */
 function outageSpans(outages: Outage[]): { host: string; span: string }[] {
   const seen = new Set<string>();
   const out: { host: string; span: string }[] = [];
-  for (const o of outages) {
+  for (const o of mergeOutages(outages)) {
     const span = timeRange(o.from, o.to);
     const key = `${o.host} ${span}`;
     if (seen.has(key)) continue;
