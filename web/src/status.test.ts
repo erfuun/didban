@@ -1,0 +1,90 @@
+import { expect, test } from "bun:test";
+import type { HostView, ServiceView } from "./api/types";
+import { copy } from "./copy";
+import {
+  displayLabel,
+  displayStatus,
+  statusLabel,
+  worstStatus,
+} from "./status";
+
+const service = (over: Partial<ServiceView>): ServiceView => ({
+  host: "h1",
+  project: "afraz",
+  service: "web",
+  container: "afraz-web-1",
+  state: "running",
+  health: "",
+  status: "ok",
+  uptimeSec: 100,
+  restartCount: 0,
+  cpuPercent: 1,
+  memBytes: 1,
+  memLimit: 0,
+  revision: "abc",
+  ...over,
+});
+
+const host = (over: Partial<HostView>): HostView => ({
+  name: "h1",
+  reachable: true,
+  stale: false,
+  lastSeen: "2026-11-30T12:00:00Z",
+  lastError: "",
+  cpuPercent: 0,
+  memUsedPercent: 0,
+  diskMaxPercent: 0,
+  load1: 0,
+  numCpu: 4,
+  cpuSpark: [],
+  ...over,
+});
+
+test("statusLabel", () => {
+  expect(statusLabel("down", "exited", "")).toBe("Stopped (exited)");
+  expect(statusLabel("warn", "running", "unhealthy")).toBe("Unhealthy");
+  expect(statusLabel("warn", "running", "starting")).toBe("Starting");
+  expect(statusLabel("warn", "restarting", "")).toBe("Restarting");
+  expect(statusLabel("ok", "running", "healthy")).toBe("Running");
+  expect(statusLabel("ok", "running", "")).toBe("Running");
+});
+
+test("an unexpected down state still names the state", () => {
+  expect(statusLabel("down", "dead", "")).toBe("Stopped (dead)");
+});
+
+test("a healthy service on a fresh host keeps its own status", () => {
+  expect(displayStatus(service({}), host({}), false)).toBe("ok");
+  expect(displayStatus(service({ status: "down" }), host({}), false)).toBe(
+    "down",
+  );
+});
+
+test("API status ok on a stale host is never ok", () => {
+  expect(displayStatus(service({}), host({ stale: true }), false)).toBe(
+    "unknown",
+  );
+});
+
+test("an unreachable host, old data or a missing host is unknown", () => {
+  const down = host({ stale: true, reachable: false });
+  expect(displayStatus(service({}), down, false)).toBe("unknown");
+  expect(displayStatus(service({}), host({}), true)).toBe("unknown");
+  expect(displayStatus(service({}), undefined, false)).toBe("unknown");
+});
+
+test("unknown shows host-unreachable copy instead of a service state", () => {
+  expect(displayLabel(service({}), "unknown")).toBe(copy.status.unknown);
+  expect(
+    displayLabel(service({ state: "exited", status: "down" }), "down"),
+  ).toBe("Stopped (exited)");
+});
+
+test("an app is as bad as its worst service", () => {
+  expect(worstStatus(["ok", "ok"])).toBe("ok");
+  expect(worstStatus(["ok", "warn"])).toBe("warn");
+  expect(worstStatus(["ok", "unknown"])).toBe("unknown");
+  expect(worstStatus(["unknown", "down", "ok"])).toBe("down");
+  expect(worstStatus(["warn", "unknown"])).toBe("unknown");
+  expect(worstStatus([])).toBe("unknown");
+});

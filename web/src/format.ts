@@ -53,3 +53,8 @@ export function timeAgo(d: Date, now: Date): string {
   const days = Math.floor(hours / 24);
   return copy.format.daysAgo(days);
 }
+
+/** Formats a plain figure with a fixed number of decimals, e.g. a load average `1.25`. */
+export function decimal(n: number, digits = 2): string {
+  return n.toFixed(digits);
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { copy } from "./copy";
-import { bytes, duration, percent, timeAgo } from "./format";
+import { bytes, decimal, duration, percent, timeAgo } from "./format";
 
 test("bytes formats binary units", () => {
   expect(bytes(1536 * 1024 * 1024)).toBe("1.5 GB");
@@ -35,4 +35,9 @@ test("timeAgo", () => {
   expect(ago(3 * 3_600_000)).toBe("3 h ago");
   expect(ago(86_400_000)).toBe("1 day ago");
   expect(ago(2 * 86_400_000)).toBe("2 days ago");
+});
+
+test("decimal", () => {
+  expect(decimal(1.254)).toBe("1.25");
+  expect(decimal(2, 1)).toBe("2.0");
 });

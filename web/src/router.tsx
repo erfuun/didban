@@ -8,8 +8,11 @@ import {
 import { getMe } from "./api/client";
 import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
+import { AppPage } from "./pages/App";
 import { Login } from "./pages/Login";
+import { Overview } from "./pages/Overview";
 import { Placeholder } from "./pages/Placeholder";
+import { ServicePage } from "./pages/Service";
 
 function NotFound() {
   return (
@@ -55,17 +58,17 @@ const routes = [
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/",
-    component: page(copy.placeholder.overview),
+    component: Overview,
   }),
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/apps/$project",
-    component: page(copy.placeholder.app),
+    component: AppPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/apps/$project/$service",
-    component: page(copy.placeholder.service),
+    component: ServicePage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,

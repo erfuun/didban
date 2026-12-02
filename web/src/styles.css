@@ -244,3 +244,179 @@ input {
   font-weight: 600;
   font-size: 0.9rem;
 }
+
+/* Status dots: colour plus shape, so state does not rely on colour alone */
+.sdot {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: middle;
+  flex: none;
+}
+a.sdot:hover {
+  outline: 2px solid var(--border);
+  outline-offset: 2px;
+}
+.sdot-ok {
+  background: var(--ok);
+}
+.sdot-warn {
+  background: var(--warn);
+  border-radius: 2px;
+}
+.sdot-down {
+  background: var(--down);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.sdot-unknown {
+  background: transparent;
+  border: 2px dashed var(--muted);
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 1.5rem 0 0.5rem;
+}
+.plain-list,
+.error-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.problems {
+  border: 1px solid var(--down);
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem 0.75rem;
+  background: var(--surface);
+}
+.problems h2 {
+  margin-top: 0.25rem;
+  color: var(--down);
+}
+.problems ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.app-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  padding: 0.6rem 1rem;
+}
+.app-name {
+  font-weight: 600;
+}
+.dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 1;
+}
+.app-revision {
+  font-size: 0.88rem;
+}
+.host-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+.host-card {
+  padding: 0.75rem 1rem;
+  display: grid;
+  gap: 0.5rem;
+  color: var(--accent);
+}
+.host-card > * {
+  margin: 0;
+}
+.host-card-stale {
+  opacity: 0.6;
+}
+.host-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}
+.metrics dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.metrics dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.spark {
+  width: 100%;
+  height: 2rem;
+  display: block;
+}
+.error-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem;
+  color: var(--accent);
+}
+.error-main p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.error-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+.badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.table th,
+.table td {
+  text-align: start;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.table thead th {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.chart {
+  width: 100%;
+  min-height: 200px;
+}
+.chart .u-legend {
+  color: var(--text);
+}
+@media (max-width: 40rem) {
+  .error-row {
+    grid-template-columns: 1fr;
+  }
+}

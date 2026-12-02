@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useNow } from "../hooks";
 import { api, clearMe } from "../api/client";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
@@ -43,16 +44,6 @@ function useSearchShortcut() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-}
-
-/** A clock that ticks so staleness is re-evaluated even when no new data arrives. */
-function useNow(everyMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(id);
-  }, [everyMs]);
-  return now;
 }
 
 function HostIndicator() {
