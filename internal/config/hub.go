@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"time"
 )
 
@@ -42,6 +44,33 @@ type Hub struct {
 	AppRoots        []string   `json:"app_roots"`
 	GroupAccess500  []string   `json:"group_access_500"`
 	InitialBackfill Duration   `json:"initial_backfill"`
+	// PublicURL is where the UI is reached, such as https://192.168.51.33:8443.
+	// Links in Telegram messages point there. Without it, messages carry no links.
+	PublicURL string `json:"public_url"`
+	// Timezone is the IANA zone the daily summary time is read in (default UTC).
+	Timezone string `json:"timezone"`
+	// HeartbeatAt is the time of day of the daily summary, HH:MM (default 08:00).
+	HeartbeatAt string `json:"heartbeat_at"`
+}
+
+var heartbeatAtRE = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// Location returns the zone the daily summary time is read in.
+func (h Hub) Location() *time.Location {
+	loc, err := time.LoadLocation(h.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// HeartbeatOffset is the time of day of the daily summary.
+func (h Hub) HeartbeatOffset() time.Duration {
+	var hh, mm int
+	if _, err := fmt.Sscanf(h.HeartbeatAt, "%d:%d", &hh, &mm); err != nil {
+		return 8 * time.Hour
+	}
+	return time.Duration(hh)*time.Hour + time.Duration(mm)*time.Minute
 }
 
 // LoadHub reads, defaults and validates the hub configuration at path.
@@ -58,6 +87,12 @@ func LoadHub(path string) (Hub, error) {
 	}
 	if h.InitialBackfill == 0 {
 		h.InitialBackfill = Duration(time.Hour)
+	}
+	if h.Timezone == "" {
+		h.Timezone = "UTC"
+	}
+	if h.HeartbeatAt == "" {
+		h.HeartbeatAt = "08:00"
 	}
 	if err := h.validate(); err != nil {
 		return Hub{}, fmt.Errorf("hub config %s: %w", path, err)
@@ -77,6 +112,19 @@ func (h Hub) validate() error {
 		[2]string{"pki.key", h.PKI.Key},
 	); err != nil {
 		return err
+	}
+	if h.PublicURL != "" {
+		u, err := url.Parse(h.PublicURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("public_url %q must look like https://host:port", h.PublicURL)
+		}
+	}
+	if _, err := time.LoadLocation(h.Timezone); err != nil {
+		return fmt.Errorf("timezone %q is not a known IANA zone", h.Timezone)
+	}
+	if !heartbeatAtRE.MatchString(h.HeartbeatAt) {
+		return fmt.Errorf("heartbeat_at %q must be HH:MM, such as 08:00", h.HeartbeatAt)
 	}
 	seen := make(map[string]bool, len(h.Agents))
 	for i, a := range h.Agents {

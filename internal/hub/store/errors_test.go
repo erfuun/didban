@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -264,5 +265,27 @@ func TestRecordErrorConcurrentNewKey(t *testing.T) {
 	h, _ := s.ErrorHourly(ctx, []int64{gs[0].ID}, now)
 	if h[gs[0].ID][23] != n {
 		t.Fatalf("hourly %v", h)
+	}
+}
+
+func TestCountErrorGroupsSince(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	base := time.Now().UTC().Truncate(time.Second)
+	for i, age := range []time.Duration{48 * time.Hour, 25 * time.Hour, 2 * time.Hour, time.Minute} {
+		if _, _, err := s.RecordError(ctx, Occurrence{Key: fmt.Sprint("k", i), Title: "t", Project: "p", Service: "web", Time: base.Add(-age)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.CountErrorGroupsSince(ctx, base.Add(-24*time.Hour))
+	if err != nil || n != 2 {
+		t.Errorf("count = %d, %v", n, err)
+	}
+	// A later occurrence of an old group does not make it new.
+	if _, _, err := s.RecordError(ctx, Occurrence{Key: "k0", Title: "t", Project: "p", Service: "web", Time: base}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.CountErrorGroupsSince(ctx, base.Add(-24*time.Hour)); n != 2 {
+		t.Errorf("count after a repeat = %d", n)
 	}
 }

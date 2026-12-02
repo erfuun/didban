@@ -360,3 +360,13 @@ func (s *Store) ErrorHourly(ctx context.Context, ids []int64, now time.Time) (ma
 	}
 	return out, nil
 }
+
+// CountErrorGroupsSince counts the groups first seen at or after since.
+func (s *Store) CountErrorGroupsSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM error_groups WHERE first_seen >= ?`, toNanos(since)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count error groups: %w", err)
+	}
+	return n, nil
+}

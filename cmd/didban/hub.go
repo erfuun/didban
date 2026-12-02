@@ -120,6 +120,12 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 		Opt: errgroup.Options{AppRoots: cfg.AppRoots, GroupAccess500: cfg.GroupAccess500},
 	}
 
+	alerts := newAlerting(cfg, st, state, log)
+	sink.OnError = alerts.onError
+	if cfg.PublicURL == "" {
+		log.Warn("public_url is not set: alert messages will carry no links")
+	}
+
 	collectCtx, stopCollect := context.WithCancel(ctx)
 	defer stopCollect()
 	pushCtx, stopPush := context.WithCancel(context.Background())
@@ -128,6 +134,7 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 	var collectors sync.WaitGroup
 	poller := &collect.Poller{Agents: agents, Store: st, State: state, Interval: pollInterval, Log: log}
 	collectors.Go(func() { poller.Run(collectCtx) })
+	collectors.Go(func() { alerts.run(collectCtx) })
 	for _, a := range agents {
 		p := &collect.Puller{
 			Agent: a, Cursors: st, Sink: sink, Log: log,
