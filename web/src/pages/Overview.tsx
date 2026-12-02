@@ -8,14 +8,13 @@ import { PageState } from "../components/PageState";
 import { StatusDot } from "../components/StatusDot";
 import { copy } from "../copy";
 import { type HostContext, findHost, useHostContext } from "../hooks";
-import { hostLevel } from "../hostStatus";
-import { type DisplayStatus, displayStatus, worstStatus } from "../status";
-
-const hostText = {
-  ok: copy.hosts.ok,
-  stale: copy.hosts.stale,
-  down: copy.hosts.down,
-};
+import { hostLevel, hostLevelText } from "../hostStatus";
+import {
+  type DisplayStatus,
+  displayStatus,
+  problemsFor,
+  worstStatus,
+} from "../status";
 
 function shownFor(app: AppView, ctx: HostContext): DisplayStatus[] {
   return app.services.map((s) =>
@@ -24,26 +23,23 @@ function shownFor(app: AppView, ctx: HostContext): DisplayStatus[] {
 }
 
 function Problems({ apps, ctx }: { apps: AppView[]; ctx: HostContext }) {
-  const downApps = apps.filter((a) => worstStatus(shownFor(a, ctx)) === "down");
-  const badHosts = (ctx.hosts ?? [])
-    .map((h) => ({ h, level: hostLevel(h, ctx.old) }))
-    .filter((x) => x.level !== "ok");
-  if (downApps.length === 0 && badHosts.length === 0) return null;
+  const problems = problemsFor(apps, ctx.hosts, ctx.old);
+  if (problems.apps.length === 0 && problems.hosts.length === 0) return null;
   return (
     <section className="problems" aria-labelledby="problems-title">
       <h2 id="problems-title">{copy.problems.title}</h2>
       <ul>
-        {downApps.map((a) => (
+        {problems.apps.map((a) => (
           <li key={a.project}>
             <Link to="/apps/$project" params={{ project: a.project }}>
               {copy.problems.appDown(a.label)}
             </Link>
           </li>
         ))}
-        {badHosts.map(({ h, level }) => (
-          <li key={h.name}>
-            <Link to="/hosts/$host" params={{ host: h.name }}>
-              {copy.problems.hostNotOk(h.name, hostText[level])}
+        {problems.hosts.map(({ host, level }) => (
+          <li key={host.name}>
+            <Link to="/hosts/$host" params={{ host: host.name }}>
+              {copy.problems.hostNotOk(host.name, hostLevelText(level))}
             </Link>
           </li>
         ))}
@@ -75,6 +71,7 @@ function AppRow({ app, ctx }: { app: AppView; ctx: HostContext }) {
             key={`${s.host}/${s.service}`}
             service={s}
             shown={shown[i] ?? "unknown"}
+            host={findHost(ctx, s.host)}
           />
         ))}
       </span>

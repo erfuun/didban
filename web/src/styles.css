@@ -12,6 +12,7 @@
   --accent-text: light-dark(#ffffff, #0b1220);
   --ok: light-dark(#1a7f45, #4cc17d);
   --warn: light-dark(#a15c00, #e3a43c);
+  --chart-2: light-dark(#7a4fd0, #b18cff);
   --down: light-dark(#c4262e, #ff7b82);
   --focus: light-dark(#1f5fd6, #8db6ff);
   --radius: 8px;
@@ -337,6 +338,10 @@ h2 {
 }
 .host-card-stale {
   opacity: 0.6;
+}
+.host-card > div {
+  display: grid;
+  gap: 0.5rem;
 }
 .host-card-head {
   display: flex;

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ServiceView } from "../api/types";
+import type { HostView, ServiceView } from "../api/types";
 import { copy } from "../copy";
 import { type DisplayStatus, displayLabel } from "../status";
 
@@ -7,11 +7,13 @@ import { type DisplayStatus, displayLabel } from "../status";
 export function StatusDot({
   service,
   shown,
+  host,
 }: {
   service: ServiceView;
   shown: DisplayStatus;
+  host: HostView | undefined;
 }) {
-  const label = displayLabel(service, shown);
+  const label = displayLabel(service, shown, host);
   return (
     <Link
       to="/apps/$project/$service"

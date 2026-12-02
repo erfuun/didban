@@ -1,4 +1,5 @@
 import type { HostView } from "./api/types";
+import { copy } from "./copy";
 
 export type HostLevel = "ok" | "stale" | "down";
 
@@ -13,4 +14,9 @@ export function hostLevel(host: HostView, old: boolean): HostLevel {
 
 export function dataIsOld(updatedAt: number, now: number): boolean {
   return updatedAt === 0 || now - updatedAt > MAX_DATA_AGE_MS;
+}
+
+/** The one wording for a host level, used by every place that names it. */
+export function hostLevelText(level: HostLevel): string {
+  return copy.hosts[level];
 }

@@ -4,9 +4,11 @@ import { copy } from "./copy";
 import {
   displayLabel,
   displayStatus,
+  problemsFor,
   statusLabel,
   worstStatus,
 } from "./status";
+import type { AppView } from "./api/types";
 
 const service = (over: Partial<ServiceView>): ServiceView => ({
   host: "h1",
@@ -73,11 +75,24 @@ test("an unreachable host, old data or a missing host is unknown", () => {
   expect(displayStatus(service({}), undefined, false)).toBe("unknown");
 });
 
-test("unknown shows host-unreachable copy instead of a service state", () => {
-  expect(displayLabel(service({}), "unknown")).toBe(copy.status.unknown);
+test("unknown shows host-unreachable copy for a bad host", () => {
+  const stale = host({ stale: true });
+  expect(displayLabel(service({}), "unknown", stale)).toBe(copy.status.unknown);
   expect(
-    displayLabel(service({ state: "exited", status: "down" }), "down"),
+    displayLabel(
+      service({ state: "exited", status: "down" }),
+      "down",
+      host({}),
+    ),
   ).toBe("Stopped (exited)");
+});
+
+test("before the hosts load the label is a neutral Unknown, still not ok", () => {
+  expect(displayStatus(service({}), undefined, false)).toBe("unknown");
+  expect(displayLabel(service({}), "unknown", undefined)).toBe(
+    copy.status.unknownPending,
+  );
+  expect(copy.status.unknownPending).not.toContain("unreachable");
 });
 
 test("an app is as bad as its worst service", () => {
@@ -87,4 +102,60 @@ test("an app is as bad as its worst service", () => {
   expect(worstStatus(["unknown", "down", "ok"])).toBe("down");
   expect(worstStatus(["warn", "unknown"])).toBe("unknown");
   expect(worstStatus([])).toBe("unknown");
+});
+
+const app = (project: string, services: ServiceView[]): AppView => ({
+  project,
+  label: project,
+  revision: "r",
+  status: "ok",
+  services,
+});
+
+test("problemsFor lists a down app", () => {
+  const p = problemsFor(
+    [app("a", [service({ status: "down", state: "exited" })])],
+    [host({})],
+    false,
+  );
+  expect(p.apps.map((a) => a.project)).toEqual(["a"]);
+  expect(p.hosts).toEqual([]);
+});
+
+test("problemsFor lists stale and down hosts", () => {
+  const p = problemsFor(
+    [],
+    [
+      host({ name: "s", stale: true }),
+      host({ name: "d", stale: true, reachable: false }),
+      host({ name: "g" }),
+    ],
+    false,
+  );
+  expect(p.hosts.map((h) => [h.host.name, h.level])).toEqual([
+    ["s", "stale"],
+    ["d", "down"],
+  ]);
+});
+
+test("problemsFor is empty when everything is ok", () => {
+  const p = problemsFor([app("a", [service({})])], [host({})], false);
+  expect(p.apps).toEqual([]);
+  expect(p.hosts).toEqual([]);
+});
+
+test("an app that is only unknown because of its host is listed via the host", () => {
+  const p = problemsFor(
+    [app("a", [service({ status: "down" })])],
+    [host({ stale: true })],
+    false,
+  );
+  expect(p.apps).toEqual([]);
+  expect(p.hosts).toHaveLength(1);
+});
+
+test("old data lists every host and no app", () => {
+  const p = problemsFor([app("a", [service({})])], [host({})], true);
+  expect(p.apps).toEqual([]);
+  expect(p.hosts).toHaveLength(1);
 });

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ErrorView } from "../api/types";
 import { copy } from "../copy";
-import { timeAgo } from "../format";
+import { count, relative } from "../format";
 import { Sparkline } from "./Sparkline";
 
 export function ErrorList({
@@ -18,7 +18,7 @@ export function ErrorList({
   return (
     <ul className="error-list">
       {errors.map((e) => {
-        const last = new Date(e.lastSeen);
+        const ago = relative(e.lastSeen, now);
         return (
           <li key={e.id} className="card error-row">
             <div className="error-main">
@@ -37,17 +37,21 @@ export function ErrorList({
             </div>
             <Sparkline values={e.spark24h} label={copy.errorList.sparkLabel} />
             <div className="error-meta">
-              <span>{copy.errorList.seen(e.count24h)}</span>
-              <span className="muted">{copy.errorList.total(e.count)}</span>
+              <span>{copy.errorList.seen(count(e.count24h))}</span>
+              <span className="muted">
+                {copy.errorList.total(count(e.count))}
+              </span>
               <span
                 className="muted"
                 title={
-                  Number.isNaN(last.getTime())
+                  ago === undefined
                     ? undefined
-                    : last.toLocaleString()
+                    : new Date(e.lastSeen).toLocaleString()
                 }
               >
-                {copy.errorList.lastSeen(timeAgo(last, new Date(now)))}
+                {ago === undefined
+                  ? copy.errorList.lastSeenUnknown
+                  : copy.errorList.lastSeen(ago)}
               </span>
               <span className="badge">{copy.errorList.statuses[e.status]}</span>
             </div>

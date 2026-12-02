@@ -7,7 +7,7 @@ import { ErrorList } from "../components/ErrorList";
 import { PageState } from "../components/PageState";
 import { StatusMark } from "../components/StatusDot";
 import { copy } from "../copy";
-import { bytes, duration, percent } from "../format";
+import { bytes, count, duration, percent } from "../format";
 import { findHost, useHostContext } from "../hooks";
 import { displayLabel, displayStatus } from "../status";
 
@@ -15,7 +15,7 @@ const CPU_SERIES: ChartSeries[] = [
   { label: copy.servicePage.cpuSeries, color: "--accent" },
 ];
 const MEM_SERIES: ChartSeries[] = [
-  { label: copy.servicePage.memSeries, color: "--ok" },
+  { label: copy.servicePage.memSeries, color: "--chart-2" },
 ];
 
 export function ServicePage() {
@@ -62,7 +62,7 @@ export function ServicePage() {
           <dl className="metrics">
             <div>
               <dt>{m.status}</dt>
-              <dd>{displayLabel(s, shown)}</dd>
+              <dd>{displayLabel(s, shown, findHost(ctx, s.host))}</dd>
             </div>
             <div>
               <dt>{m.uptime}</dt>
@@ -72,7 +72,7 @@ export function ServicePage() {
             </div>
             <div>
               <dt>{m.restarts}</dt>
-              <dd>{s.restartCount}</dd>
+              <dd>{count(s.restartCount)}</dd>
             </div>
             <div>
               <dt>{m.host}</dt>
@@ -99,6 +99,7 @@ export function ServicePage() {
                 data={cpu}
                 format={percent}
                 height={200}
+                yMax={100}
                 ariaLabel={m.cpuChart}
               />
               <h2>{m.memChart}</h2>

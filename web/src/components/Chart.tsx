@@ -126,7 +126,8 @@ function PlotView({
 
   useEffect(() => {
     latest.current = data;
-    plot.current?.setData(data);
+    // The plot was just built from this very array on first commit.
+    if (plot.current && plot.current.data !== data) plot.current.setData(data);
   }, [data]);
 
   return <div ref={box} className="chart" role="img" aria-label={ariaLabel} />;

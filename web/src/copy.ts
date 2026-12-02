@@ -24,6 +24,7 @@ export const copy = {
     seconds: "s",
     justNow: "just now",
     none: "—",
+    percent: "%",
     pathSeparator: " / ",
     minAgo: (n: number) => `${n} min ago`,
     hoursAgo: (n: number) => `${n} h ago`,
@@ -37,6 +38,7 @@ export const copy = {
     degraded: "Degraded",
     stopped: (state: string) => `Stopped (${state})`,
     unknown: "Unknown (host unreachable)",
+    unknownPending: "Unknown",
     dotTitle: (name: string, label: string) => `${name}: ${label}`,
     dotLabel: (name: string, label: string) =>
       `${name}, ${label}. Open service`,
@@ -105,10 +107,11 @@ export const copy = {
     status: "Status",
   },
   errorList: {
-    seen: (n: number) => `${n} in 24 h`,
-    total: (n: number) => `${n} in total`,
+    seen: (n: string) => `${n} in 24 h`,
+    total: (n: string) => `${n} in total`,
     lastSeen: (ago: string) => `last seen ${ago}`,
     sparkLabel: "Occurrences per hour, last 24 hours",
+    lastSeenUnknown: "last seen: unknown",
     statuses: {
       new: "New",
       seen: "Seen",

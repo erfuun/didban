@@ -19,7 +19,7 @@ export function bytes(n: number): string {
 
 /** Formats a 0-100 figure as a whole percent, e.g. `42%`. */
 export function percent(n: number): string {
-  return `${Math.round(n)}%`;
+  return `${Math.round(n)}${copy.format.percent}`;
 }
 
 const STEPS: [string, number][] = [
@@ -57,4 +57,21 @@ export function timeAgo(d: Date, now: Date): string {
 /** Formats a plain figure with a fixed number of decimals, e.g. a load average `1.25`. */
 export function decimal(n: number, digits = 2): string {
   return n.toFixed(digits);
+}
+
+const COUNT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+/** Formats a whole count with thousands separators, e.g. `1,234`. */
+export function count(n: number): string {
+  return COUNT.format(n);
+}
+
+/**
+ * How long before `now` the RFC 3339 time `iso` was, or undefined when it cannot
+ * be parsed or is the hub's zero time for "never" (a date before the Unix epoch).
+ */
+export function relative(iso: string, now: number): string | undefined {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t) || t < 0) return undefined;
+  return timeAgo(new Date(t), new Date(now));
 }

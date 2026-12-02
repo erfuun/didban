@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { copy } from "./copy";
-import { bytes, decimal, duration, percent, timeAgo } from "./format";
+import {
+  bytes,
+  count,
+  decimal,
+  duration,
+  percent,
+  relative,
+  timeAgo,
+} from "./format";
 
 test("bytes formats binary units", () => {
   expect(bytes(1536 * 1024 * 1024)).toBe("1.5 GB");
@@ -40,4 +48,22 @@ test("timeAgo", () => {
 test("decimal", () => {
   expect(decimal(1.254)).toBe("1.25");
   expect(decimal(2, 1)).toBe("2.0");
+});
+
+test("count groups thousands and rounds", () => {
+  expect(count(1234567)).toBe("1,234,567");
+  expect(count(0)).toBe("0");
+  expect(count(2.6)).toBe("3");
+});
+
+test("percent uses the unit from copy", () => {
+  expect(percent(41.6)).toBe(`42${copy.format.percent}`);
+});
+
+test("relative is undefined for unparseable and zero times", () => {
+  const at = Date.parse("2026-11-30T12:10:00Z");
+  expect(relative("2026-11-30T12:05:00Z", at)).toBe(copy.format.minAgo(5));
+  expect(relative("not a date", at)).toBeUndefined();
+  expect(relative("", at)).toBeUndefined();
+  expect(relative("0001-01-01T00:00:00Z", now)).toBeUndefined();
 });

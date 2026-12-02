@@ -1,6 +1,6 @@
-import type { HostView, ServiceView, Status } from "./api/types";
+import type { AppView, HostView, ServiceView, Status } from "./api/types";
 import { copy } from "./copy";
-import { hostLevel } from "./hostStatus";
+import { type HostLevel, hostLevel } from "./hostStatus";
 
 /** What a dot shows: the API status, or "unknown" when it cannot be trusted. */
 export type DisplayStatus = Status | "unknown";
@@ -29,13 +29,16 @@ export function displayStatus(
   return service.status;
 }
 
+/** `host` is undefined while the hosts have not loaded: unknown, but not "unreachable". */
 export function displayLabel(
   service: ServiceView,
   shown: DisplayStatus,
+  host: HostView | undefined,
 ): string {
-  return shown === "unknown"
-    ? copy.status.unknown
-    : statusLabel(shown, service.state, service.health);
+  if (shown === "unknown") {
+    return host ? copy.status.unknown : copy.status.unknownPending;
+  }
+  return statusLabel(shown, service.state, service.health);
 }
 
 const SEVERITY: Record<DisplayStatus, number> = {
@@ -52,4 +55,39 @@ export function worstStatus(list: DisplayStatus[]): DisplayStatus {
     if (worst === undefined || SEVERITY[s] > SEVERITY[worst]) worst = s;
   }
   return worst ?? "unknown";
+}
+
+export interface Problems {
+  apps: AppView[];
+  hosts: { host: HostView; level: HostLevel }[];
+}
+
+/**
+ * What the Problems strip lists: apps with a service that is really down, and
+ * every host that is not fresh. An app that is merely unknown because its host is
+ * silent is not listed; its host is.
+ */
+export function problemsFor(
+  apps: AppView[],
+  hosts: HostView[] | undefined,
+  dataOld: boolean,
+): Problems {
+  const list = hosts ?? [];
+  return {
+    apps: apps.filter(
+      (a) =>
+        worstStatus(
+          a.services.map((s) =>
+            displayStatus(
+              s,
+              list.find((h) => h.name === s.host),
+              dataOld,
+            ),
+          ),
+        ) === "down",
+    ),
+    hosts: list
+      .map((host) => ({ host, level: hostLevel(host, dataOld) }))
+      .filter((x) => x.level !== "ok"),
+  };
 }

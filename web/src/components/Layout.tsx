@@ -5,15 +5,9 @@ import { useNow } from "../hooks";
 import { api, clearMe } from "../api/client";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
-import { type HostLevel, dataIsOld, hostLevel } from "../hostStatus";
+import { dataIsOld, hostLevel, hostLevelText } from "../hostStatus";
 import { queryClient } from "../queryClient";
 import { type Theme, applyTheme, initialTheme, saveTheme } from "../theme";
-
-const levelText: Record<HostLevel, string> = {
-  ok: copy.hosts.ok,
-  stale: copy.hosts.stale,
-  down: copy.hosts.down,
-};
 
 function isTyping(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -102,9 +96,11 @@ function HostIndicator() {
             <span className="dot" aria-hidden="true" />
             <bdi className="mono">{h.name}</bdi>
             {level !== "ok" && (
-              <span className="chip-note">{levelText[level]}</span>
+              <span className="chip-note">{hostLevelText(level)}</span>
             )}
-            {level === "ok" && <span className="sr-only">{levelText.ok}</span>}
+            {level === "ok" && (
+              <span className="sr-only">{hostLevelText("ok")}</span>
+            )}
           </Link>
         );
       })}

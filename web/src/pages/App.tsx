@@ -5,7 +5,7 @@ import { ErrorList } from "../components/ErrorList";
 import { PageState } from "../components/PageState";
 import { StatusMark } from "../components/StatusDot";
 import { copy } from "../copy";
-import { bytes, duration, percent } from "../format";
+import { bytes, count, duration, percent } from "../format";
 import { findHost, useHostContext } from "../hooks";
 import { displayLabel, displayStatus, worstStatus } from "../status";
 
@@ -60,14 +60,15 @@ export function AppPage() {
                         </Link>
                       </th>
                       <td>
-                        <StatusMark shown={shown} /> {displayLabel(s, shown)}
+                        <StatusMark shown={shown} />{" "}
+                        {displayLabel(s, shown, findHost(ctx, s.host))}
                       </td>
                       <td>
                         {shown === "unknown"
                           ? copy.format.none
                           : duration(s.uptimeSec)}
                       </td>
-                      <td>{s.restartCount}</td>
+                      <td>{count(s.restartCount)}</td>
                       <td>{percent(s.cpuPercent)}</td>
                       <td>{bytes(s.memBytes)}</td>
                       <td>
