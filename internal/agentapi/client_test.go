@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,5 +106,63 @@ func TestClientReturnsErrorOnNon200(t *testing.T) {
 	var ae *Error
 	if !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
 		t.Fatalf("want *Error 403, got %v", err)
+	}
+}
+
+// An oversized NDJSON line is skipped up to its newline and reported once;
+// the stream stays usable and the following lines still arrive.
+func TestFollowLogsSkipsOversizedLine(t *testing.T) {
+	huge := `{"time":"2026-11-27T09:00:01Z","stream":"stdout","text":"` + strings.Repeat("x", 2*maxLogLine) + `"}`
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		enc := json.NewEncoder(w)
+		_ = enc.Encode(LogLine{Time: time.Now(), Stream: "stdout", Text: "before"})
+		_, _ = io.WriteString(w, huge+"\n")
+		_ = enc.Encode(LogLine{Time: time.Now(), Stream: "stdout", Text: "after"})
+		_, _ = io.WriteString(w, huge) // oversized and unterminated at EOF
+	}))
+	r, err := c.FollowLogs(t.Context(), "afraz-prod-web-1", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if l, err := r.Next(); err != nil || l.Text != "before" {
+		t.Fatalf("first = %q, %v", l.Text, err)
+	}
+	if _, err := r.Next(); !errors.Is(err, ErrLineTooLong) {
+		t.Fatalf("want ErrLineTooLong, got %v", err)
+	}
+	if l, err := r.Next(); err != nil || l.Text != "after" {
+		t.Fatalf("after the skipped line = %q, %v", l.Text, err)
+	}
+	if _, err := r.Next(); !errors.Is(err, ErrLineTooLong) {
+		t.Fatalf("unterminated oversized line: want ErrLineTooLong, got %v", err)
+	}
+	if _, err := r.Next(); !errors.Is(err, io.EOF) {
+		t.Fatalf("want io.EOF, got %v", err)
+	}
+}
+
+func TestFollowLogsDecodesUnterminatedLastLine(t *testing.T) {
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"time":"2026-11-27T09:00:01Z","stream":"stdout","text":"last"}`)
+	}))
+	r, err := c.FollowLogs(t.Context(), "afraz-prod-web-1", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if l, err := r.Next(); err != nil || l.Text != "last" {
+		t.Fatalf("last = %q, %v", l.Text, err)
+	}
+	if _, err := r.Next(); !errors.Is(err, io.EOF) {
+		t.Fatalf("want io.EOF, got %v", err)
+	}
+}
+
+// Agent lines are capped at MaxLineText; even fully escaped they must fit.
+func TestMaxLogLineFitsEscapedAgentLine(t *testing.T) {
+	const envelope = 256
+	if 6*MaxLineText+envelope > maxLogLine {
+		t.Fatalf("maxLogLine %d is below the escaped worst case %d", maxLogLine, 6*MaxLineText+envelope)
 	}
 }

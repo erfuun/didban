@@ -820,3 +820,43 @@ func TestPullerDiscoveryDoesNotWaitForStoppingFollower(t *testing.T) {
 		t.Fatalf("followed %s, want %s", f.id, webStream.ID)
 	}
 }
+
+// A line the client skipped as oversized must not end the follow: later lines
+// arrive, the cursor moves past it, and skips are logged at most once a minute.
+func TestPullerSkipsOversizedLineAndKeepsFollowing(t *testing.T) {
+	items := make(chan item)
+	agent := newFakeAgent(items)
+	h := newHarness(t, agent)
+	h.start(t)
+	f := recv(t, agent.follows, "follow")
+
+	l1, l2 := t0.Add(-2*time.Second), t0.Add(-time.Second)
+	tooLong := item{err: agentapi.ErrLineTooLong}
+	deliver(t, f, line(l1, "L1"))
+	deliver(t, f, tooLong)
+	deliver(t, f, tooLong)
+	deliver(t, f, line(l2, "L2"))
+	h.clock.Advance(2 * time.Second)
+	h.tickers.tick(t)
+	if got := recv(t, h.cursors.saves, "save"); !got.Time.Equal(l2) || got.SameTimeCount != 1 {
+		t.Fatalf("cursor = %+v, want past the skipped line at %v", got, l2)
+	}
+	none(t, h.exited, "follower exit")
+	none(t, agent.follows, "re-follow")
+	if n := strings.Count(h.log.String(), "skipped oversized log line"); n != 1 {
+		t.Fatalf("logged %d times within a minute, want 1:\n%s", n, h.log.String())
+	}
+
+	h.clock.Advance(time.Minute)
+	deliver(t, f, tooLong)
+	out := h.log.String()
+	if n := strings.Count(out, "skipped oversized log line"); n != 2 || !strings.Contains(out, "skipped=2") ||
+		!strings.Contains(out, "stream="+webStream.ID) {
+		t.Fatalf("want a second record counting 2 skips:\n%s", out)
+	}
+	h.stop()
+	got := h.texts(t)
+	if strings.Join(got, ",") != "L1,L2" {
+		t.Fatalf("sink saw %q, want L1,L2", got)
+	}
+}

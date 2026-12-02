@@ -50,9 +50,10 @@ func (p *Puller) follow(ctx context.Context, s agentapi.Stream) (store.Cursor, e
 	lines := make(chan agentapi.LogLine)
 	errc := make(chan error, 1)
 	readerDone := make(chan struct{})
+	skips := &skipLog{p: p, host: host, stream: s.ID}
 	go func() {
 		defer close(readerDone)
-		readLines(fctx, ls, lines, errc)
+		readLines(fctx, ls, lines, errc, skips.skip)
 	}()
 
 	tick, stopTick := p.ticker(assembleEvery)
@@ -101,10 +102,16 @@ func (p *Puller) backfillSince(ctx context.Context, s agentapi.Stream) time.Time
 }
 
 // readLines forwards lines until the stream ends; the final error (io.EOF
-// included) goes to errc, which must have room for one value.
-func readLines(ctx context.Context, ls LogStream, lines chan<- agentapi.LogLine, errc chan<- error) {
+// included) goes to errc, which must have room for one value. A line the
+// client skipped as oversized is reported to onSkip and reading goes on:
+// ending the follow would reconnect at the same cursor and hit it again.
+func readLines(ctx context.Context, ls LogStream, lines chan<- agentapi.LogLine, errc chan<- error, onSkip func()) {
 	for {
 		l, err := ls.Next()
+		if errors.Is(err, agentapi.ErrLineTooLong) {
+			onSkip()
+			continue
+		}
 		if err != nil {
 			errc <- err
 			return
@@ -115,6 +122,29 @@ func readLines(ctx context.Context, ls LogStream, lines chan<- agentapi.LogLine,
 			return
 		}
 	}
+}
+
+// skipLogEvery rate-limits the oversized-line warning of one stream.
+const skipLogEvery = time.Minute
+
+// skipLog reports skipped oversized lines: the first at once, later ones as a
+// count at most once per skipLogEvery. Only the reader goroutine uses it. The
+// line content is never logged.
+type skipLog struct {
+	p            *Puller
+	host, stream string
+	pending      int
+	last         time.Time
+}
+
+func (s *skipLog) skip() {
+	s.pending++
+	now := s.p.now()
+	if !s.last.IsZero() && now.Sub(s.last) < skipLogEvery {
+		return
+	}
+	s.p.logger().Warn("skipped oversized log line", "host", s.host, "stream", s.stream, "skipped", s.pending)
+	s.pending, s.last = 0, now
 }
 
 // follower is the state of one connection. It is used only by the goroutine

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -115,10 +116,15 @@ func (c *Client) Streams(ctx context.Context) ([]Stream, error) {
 	return v, err
 }
 
+// ErrLineTooLong is returned by Next for a line longer than the client
+// accepts. The line has been skipped; Next may be called again.
+var ErrLineTooLong = errors.New("log line too long; skipped")
+
 // LogReader reads NDJSON log lines from a followed stream.
 type LogReader struct {
 	body io.ReadCloser
-	sc   *bufio.Scanner
+	br   *bufio.Reader
+	line []byte // reused across lines; never larger than maxLogLine
 }
 
 // FollowLogs opens GET /v1/logs. The agent requires since and answers 400
@@ -133,24 +139,56 @@ func (c *Client) FollowLogs(ctx context.Context, streamID string, since time.Tim
 	if err != nil {
 		return nil, err
 	}
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 0, 64*1024), maxLogLine)
-	return &LogReader{body: resp.Body, sc: sc}, nil
+	return &LogReader{body: resp.Body, br: bufio.NewReaderSize(resp.Body, 64*1024)}, nil
 }
 
-// Next returns the next log line, or io.EOF at the end of the stream.
+// Next returns the next log line, or io.EOF at the end of the stream. A line
+// over maxLogLine yields ErrLineTooLong and the stream continues after it.
 func (r *LogReader) Next() (LogLine, error) {
 	var l LogLine
-	if !r.sc.Scan() {
-		if err := r.sc.Err(); err != nil {
-			return l, err
-		}
-		return l, io.EOF
+	b, err := r.readLine()
+	if err != nil {
+		return l, err
 	}
-	if err := json.Unmarshal(r.sc.Bytes(), &l); err != nil {
+	if err := json.Unmarshal(b, &l); err != nil {
 		return l, fmt.Errorf("decode log line: %w", err)
 	}
 	return l, nil
+}
+
+// readLine returns the next line without its newline. An oversized line is
+// discarded up to its newline rather than buffered: json.Encoder escapes
+// newlines inside strings, so a raw newline always ends one NDJSON value and
+// reading resumes in sync. A final line without a newline is still returned.
+func (r *LogReader) readLine() ([]byte, error) {
+	r.line = r.line[:0]
+	tooLong := false
+	for {
+		chunk, err := r.br.ReadSlice('\n')
+		if !tooLong {
+			if len(r.line)+len(chunk) > maxLogLine+1 { // +1 for the newline
+				tooLong = true
+				r.line = r.line[:0]
+			} else {
+				r.line = append(r.line, chunk...)
+			}
+		}
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			continue
+		case err == nil:
+			if tooLong {
+				return nil, ErrLineTooLong
+			}
+			return r.line[:len(r.line)-1], nil
+		case errors.Is(err, io.EOF) && tooLong:
+			return nil, ErrLineTooLong
+		case errors.Is(err, io.EOF) && len(r.line) > 0:
+			return r.line, nil
+		default:
+			return nil, err
+		}
+	}
 }
 
 // Close releases the underlying connection.
