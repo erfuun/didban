@@ -74,6 +74,10 @@ type Stream struct {
 	Service   string `json:"service"`
 	Container string `json:"container"`
 	Running   bool   `json:"running"`
+	// Source is "docker" or "journald"; an agent that predates it sends "".
+	Source string `json:"source,omitempty"`
+	// Unit is the systemd unit of a journald stream.
+	Unit string `json:"unit,omitempty"`
 }
 
 // MaxLineText bounds LogLine.Text in bytes: the agent truncates longer lines.
@@ -86,6 +90,9 @@ type LogLine struct {
 	Time   time.Time `json:"time"`
 	Stream string    `json:"stream"`
 	Text   string    `json:"text"`
+	// Level is set when the source knows it (journald does): error, warning,
+	// info or debug. Empty means the hub reads it from the text.
+	Level string `json:"level,omitempty"`
 }
 
 // Check statuses. A failed probe is "fail"; "warn" means degraded or close to a limit.

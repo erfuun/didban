@@ -206,3 +206,14 @@ func TestLoadAgentPostgresDefaultsAndValidation(t *testing.T) {
 		t.Errorf("no postgres block must stay nil: %+v %v", a.Postgres, err)
 	}
 }
+
+func TestLoadAgentJournalNeedsUnits(t *testing.T) {
+	body := strings.Replace(agentOK, `"docker": true,`, `"docker": true, "journal": true,`, 1)
+	if _, err := LoadAgent(writeFile(t, body)); err == nil || !strings.Contains(err.Error(), "journal needs units") {
+		t.Errorf("err = %v", err)
+	}
+	body = strings.Replace(body, `"journal": true,`, `"journal": true, "units": ["pg.service"],`, 1)
+	if a, err := LoadAgent(writeFile(t, body)); err != nil || !a.Journal {
+		t.Errorf("a = %+v, err = %v", a.Journal, err)
+	}
+}

@@ -65,6 +65,9 @@ type Agent struct {
 	// Units are glob patterns of the systemd units to report, for example
 	// "postgresql@16-main.service" or "afraz-backup-*". Empty means none.
 	Units []string `json:"units"`
+	// Journal serves the logs of the configured service units. It needs Units,
+	// runs journalctl, and an agent built with the nojournal tag refuses to start with it.
+	Journal bool `json:"journal"`
 	// Postgres, when set, makes the agent report PostgreSQL statistics.
 	Postgres *Postgres `json:"postgres"`
 	TLS      ServerPKI `json:"tls"`
@@ -114,6 +117,9 @@ func LoadAgent(path string) (Agent, error) {
 		if !identRE.MatchString(pg.User) || !identRE.MatchString(pg.Database) {
 			return Agent{}, fmt.Errorf("agent config %s: postgres.user and postgres.database must be plain names", path)
 		}
+	}
+	if a.Journal && len(a.Units) == 0 {
+		return Agent{}, fmt.Errorf("agent config %s: journal needs units to be set", path)
 	}
 	if a.Checks.Exec && !a.Docker {
 		return Agent{}, fmt.Errorf("agent config %s: checks.exec needs docker to be true", path)

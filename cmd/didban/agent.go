@@ -17,6 +17,7 @@ import (
 	"didban/internal/agent/docker"
 	"didban/internal/agent/dockerexec"
 	"didban/internal/agent/host"
+	"didban/internal/agent/journal"
 	"didban/internal/agent/postgres"
 	"didban/internal/agent/systemd"
 	"didban/internal/config"
@@ -98,6 +99,16 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units}
 	}
 
+	var journalSrc agent.JournalSource // stays a nil interface without journald logs
+	if cfg.Journal {
+		// Fails at startup, not at the first poll, in a nojournal build.
+		js, err := journal.New(unitSrc)
+		if err != nil {
+			return fmt.Errorf("journal: %w", err)
+		}
+		journalSrc = js
+	}
+
 	var pgSrc agent.PostgresSource // stays a nil interface without a database
 	if pg := cfg.Postgres; pg != nil {
 		col := &postgres.Collector{Config: postgres.Config{
@@ -113,7 +124,7 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 	}
 	srv := &http.Server{
 		Handler: agent.NewServerWith(agent.Options{
-			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc, Postgres: pgSrc,
+			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc, Postgres: pgSrc, Journal: journalSrc,
 		}),
 		TLSConfig: tlsCfg,
 		// No WriteTimeout: log follows are long-lived.
