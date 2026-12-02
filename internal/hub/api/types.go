@@ -78,6 +78,96 @@ type HostView struct {
 	CPUSpark       []float64 `json:"cpuSpark"`
 	// Checks are the host's own checks, those that belong to no Compose project.
 	Checks []CheckView `json:"checks"`
+	// Units are the host's systemd units, for hosts whose agent reports them.
+	Units []UnitView `json:"units"`
+}
+
+// UnitView is one systemd unit. Status is ok, warn or down. LogService is the
+// service label of the unit's journald logs, empty for units that have none.
+type UnitView struct {
+	Name        string    `json:"name"`
+	Kind        string    `json:"kind"`
+	Description string    `json:"description"`
+	Active      string    `json:"active"`
+	Sub         string    `json:"sub"`
+	Result      string    `json:"result"`
+	ExitCode    int       `json:"exitCode"`
+	Status      string    `json:"status"`
+	StartedAt   time.Time `json:"startedAt"`
+	FinishedAt  time.Time `json:"finishedAt"`
+	LastTrigger time.Time `json:"lastTrigger"`
+	NextElapse  time.Time `json:"nextElapse"`
+	Triggers    string    `json:"triggers"`
+	LogService  string    `json:"logService"`
+	Stale       bool      `json:"stale"`
+}
+
+// ActivityView is the longest query or transaction of a database.
+type ActivityView struct {
+	DurationSec float64 `json:"durationSec"`
+	State       string  `json:"state"`
+	Database    string  `json:"database"`
+	Application string  `json:"application"`
+	Query       string  `json:"query"`
+}
+
+// DatabaseView is one database's statistics. Status is ok, warn or down; Stale
+// means the numbers stopped arriving.
+type DatabaseView struct {
+	Name          string  `json:"name"`
+	SizeBytes     int64   `json:"sizeBytes"`
+	CacheHitRatio float64 `json:"cacheHitRatio"`
+	Deadlocks     int64   `json:"deadlocks"`
+	TempBytes     int64   `json:"tempBytes"`
+}
+
+// PostgresView is the PostgreSQL panel.
+type PostgresView struct {
+	Status             string         `json:"status"`
+	Stale              bool           `json:"stale"`
+	Up                 bool           `json:"up"`
+	Error              string         `json:"error"`
+	Version            string         `json:"version"`
+	MaxConnections     int            `json:"maxConnections"`
+	ConnectionsTotal   int            `json:"connectionsTotal"`
+	ConnectionsPercent float64        `json:"connectionsPercent"`
+	Connections        map[string]int `json:"connections"`
+	IdleInTransaction  int            `json:"idleInTransaction"`
+	WaitingLocks       int            `json:"waitingLocks"`
+	LongestQuery       *ActivityView  `json:"longestQuery"`
+	LongestXact        *ActivityView  `json:"longestXact"`
+	Databases          []DatabaseView `json:"databases"`
+	UpdatedAt          time.Time      `json:"updatedAt"`
+	// Warning says why Status is warn.
+	Warning string `json:"warning"`
+}
+
+// BackupView is one backup service with its timer.
+type BackupView struct {
+	Name       string    `json:"name"` // the service unit
+	Status     string    `json:"status"`
+	Active     string    `json:"active"`
+	Result     string    `json:"result"`
+	ExitCode   int       `json:"exitCode"`
+	FinishedAt time.Time `json:"finishedAt"`
+	NextRun    time.Time `json:"nextRun"`
+	LogService string    `json:"logService"`
+}
+
+// DatabaseHostView is the Database page's view of one host.
+type DatabaseHostView struct {
+	Host      string        `json:"host"`
+	Reachable bool          `json:"reachable"`
+	Stale     bool          `json:"stale"`
+	Postgres  *PostgresView `json:"postgres"`
+	Backups   []BackupView  `json:"backups"`
+	// Checks are the postgres and backups checks of the host.
+	Checks []CheckView `json:"checks"`
+}
+
+// DatabaseResult answers GET /api/database.
+type DatabaseResult struct {
+	Hosts []DatabaseHostView `json:"hosts"`
 }
 
 // ErrorView is one error group with its last-24h activity.
@@ -104,6 +194,8 @@ type LogEvent struct {
 	Level       string    `json:"level"`
 	Text        string    `json:"text"`
 	Fingerprint string    `json:"fingerprint"`
+	// Source is "docker" or "journald".
+	Source string `json:"source"`
 }
 
 // Outage is the wire form of store.Outage.
@@ -183,14 +275,22 @@ type ErrorDetail struct {
 func liveEventView(e collect.LogEvent) LogEvent {
 	return LogEvent{
 		Host: e.Host, Project: e.Project, Service: e.Service, Container: e.Container,
-		Time: e.Time, Level: e.Level, Text: e.Text, Fingerprint: e.Fingerprint,
+		Time: e.Time, Level: e.Level, Text: e.Text, Fingerprint: e.Fingerprint, Source: sourceOrDocker(e.Source),
 	}
+}
+
+// sourceOrDocker names the source of events stored before sources existed.
+func sourceOrDocker(s string) string {
+	if s == "" {
+		return "docker"
+	}
+	return s
 }
 
 func resultView(r loki.Result) LogEvent {
 	return LogEvent{
 		Host: r.Labels.Host, Project: r.Labels.Project, Service: r.Labels.Service, Container: r.Labels.Container,
-		Time: r.Time, Level: r.Level, Text: r.Line, Fingerprint: r.Fingerprint,
+		Time: r.Time, Level: r.Level, Text: r.Line, Fingerprint: r.Fingerprint, Source: sourceOrDocker(r.Labels.Source),
 	}
 }
 

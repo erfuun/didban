@@ -71,22 +71,8 @@ func (s *Source) Streams(ctx context.Context) ([]agentapi.Stream, error) {
 	return out, nil
 }
 
-// Label turns a unit name into a value the hub accepts as a log label:
-// lower case, no ".service", and only letters, digits, "_", "." and "-".
-func Label(unit string) string {
-	s := strings.ToLower(strings.TrimSuffix(unit, ".service"))
-	b := []byte(s)
-	for i, c := range b {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-') {
-			b[i] = '-'
-		}
-	}
-	s = string(b)
-	if len(s) > 63 {
-		s = s[:63]
-	}
-	return s
-}
+// Label is the log label of a unit; see agentapi.UnitLabel.
+func Label(unit string) string { return agentapi.UnitLabel(unit) }
 
 // args builds the journalctl argument list. Every value is attached to its
 // flag with "=", so none can be read as a separate option.

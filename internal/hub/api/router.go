@@ -109,6 +109,7 @@ func New(c Config) http.Handler {
 	protected("GET /api/apps/{project}", s.appDetail)
 	protected("GET /api/apps/{project}/{service}", s.serviceDetail)
 	protected("GET /api/hosts/{host}", s.hostDetail)
+	protected("GET /api/database", s.database)
 	protected("GET /api/logs", s.logs)
 	protected("GET /api/logs/context", s.logContext)
 	protected("GET /api/live/logs", s.liveLogs)

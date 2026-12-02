@@ -63,6 +63,22 @@ func (a clientAPI) Checks(ctx context.Context) ([]agentapi.CheckResult, error) {
 	return a.c.Checks(ctx)
 }
 
+// UnitAPI is implemented by agents that report systemd units.
+type UnitAPI interface {
+	Units(ctx context.Context) ([]agentapi.Unit, error)
+}
+
+// PostgresAPI is implemented by agents that report PostgreSQL statistics.
+type PostgresAPI interface {
+	Postgres(ctx context.Context) (agentapi.Postgres, error)
+}
+
+func (a clientAPI) Units(ctx context.Context) ([]agentapi.Unit, error) { return a.c.Units(ctx) }
+
+func (a clientAPI) Postgres(ctx context.Context) (agentapi.Postgres, error) {
+	return a.c.Postgres(ctx)
+}
+
 // Agent is one monitored host.
 type Agent struct {
 	Name string
@@ -133,6 +149,8 @@ func (p *Poller) pollAgent(ctx context.Context, a Agent, timeout time.Duration) 
 	snap.Time = at
 	p.State.Set(a.Name, snap, at)
 	p.pollChecks(pollCtx, a, at)
+	p.pollUnits(pollCtx, a, at)
+	p.pollPostgres(pollCtx, a, at)
 	// The save gets its own deadline from the parent ctx so a slow agent
 	// cannot starve it of time.
 	saveCtx, saveCancel := context.WithTimeout(ctx, saveTimeout)
@@ -160,6 +178,42 @@ func (p *Poller) pollChecks(ctx context.Context, a Agent, at time.Time) {
 		return
 	}
 	p.State.SetChecks(a.Name, res, at)
+}
+
+// optionalFailed logs a failed fetch of an optional resource. A 404 means the
+// agent does not offer it, and a 503 that it has nothing yet: neither is news.
+func (p *Poller) optionalFailed(a Agent, what string, err error) {
+	var ae *agentapi.Error
+	if errors.As(err, &ae) && (ae.Status == http.StatusNotFound || ae.Status == http.StatusServiceUnavailable) {
+		return
+	}
+	p.logger().Warn("fetch "+what, "host", a.Name, "err", err)
+}
+
+func (p *Poller) pollUnits(ctx context.Context, a Agent, at time.Time) {
+	ua, ok := a.API.(UnitAPI)
+	if !ok {
+		return
+	}
+	us, err := ua.Units(ctx)
+	if err != nil {
+		p.optionalFailed(a, "units", err)
+		return
+	}
+	p.State.SetUnits(a.Name, us, at)
+}
+
+func (p *Poller) pollPostgres(ctx context.Context, a Agent, at time.Time) {
+	pa, ok := a.API.(PostgresAPI)
+	if !ok {
+		return
+	}
+	pg, err := pa.Postgres(ctx)
+	if err != nil {
+		p.optionalFailed(a, "postgres", err)
+		return
+	}
+	p.State.SetPostgres(a.Name, pg, at)
 }
 
 // Run polls immediately and then every Interval, running Rollup every five

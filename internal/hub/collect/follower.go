@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"didban/internal/agentapi"
@@ -206,7 +207,26 @@ func (f *follower) add(l agentapi.LogLine) {
 	}
 	f.dirty = true
 	f.gotLine, f.lastDocker, f.lastArrival = true, l.Time, f.p.now()
+	if f.s.Source == "journald" {
+		// journald keeps a multi-line message in one entry, so every line is
+		// already a whole event, and it carries its own level.
+		f.p.Sink.Handle(f.sinkCtx, f.host, f.s, journalEvent(l))
+		return
+	}
 	f.asm.Add(l)
+}
+
+// journalEvent turns one journald entry into an event.
+func journalEvent(l agentapi.LogLine) logs.Event {
+	lvl, _ := logs.ParseLevel(l.Level)
+	text, cut := l.Text, false
+	if len(text) > agentapi.MaxLineText {
+		text, cut = text[:agentapi.MaxLineText], true
+	}
+	return logs.Event{
+		Time: l.Time, Stream: l.Stream, Lines: []string{strings.ToValidUTF8(text, "�")},
+		Level: lvl, Format: logs.FormatNone, Truncated: cut,
+	}
 }
 
 func (f *follower) tick(ctx context.Context) {

@@ -25,6 +25,13 @@ type HostState struct {
 	// result's AgeSec counts from then.
 	Checks   []agentapi.CheckResult
 	ChecksAt time.Time
+	// Units are the host's systemd units; Postgres is its database, nil on a
+	// host without one. Like Snapshot they are immutable once set. Both age
+	// like checks do: UnitsAt and PostgresAt are the hub times they were fetched.
+	Units      []agentapi.Unit
+	UnitsAt    time.Time
+	Postgres   *agentapi.Postgres
+	PostgresAt time.Time
 }
 
 // State holds the live state of all hosts. The zero value is ready to use.
@@ -66,6 +73,28 @@ func (s *State) SetChecks(host string, results []agentapi.CheckResult, at time.T
 	defer s.mu.Unlock()
 	h := s.hosts[host]
 	h.Name, h.Checks, h.ChecksAt = host, cp, at
+	s.put(h)
+}
+
+// SetUnits records the unit states fetched from an agent.
+func (s *State) SetUnits(host string, units []agentapi.Unit, at time.Time) {
+	cp := append([]agentapi.Unit(nil), units...)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[host]
+	h.Name, h.Units, h.UnitsAt = host, cp, at
+	s.put(h)
+}
+
+// SetPostgres records the database statistics fetched from an agent.
+func (s *State) SetPostgres(host string, pg agentapi.Postgres, at time.Time) {
+	cp := pg
+	cp.Connections = maps.Clone(pg.Connections)
+	cp.Databases = append([]agentapi.PGDatabase(nil), pg.Databases...)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[host]
+	h.Name, h.Postgres, h.PostgresAt = host, &cp, at
 	s.put(h)
 }
 

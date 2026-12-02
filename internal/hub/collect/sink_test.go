@@ -185,3 +185,35 @@ func TestSinkSkipsErrorGroupWithoutProject(t *testing.T) {
 		t.Fatalf("unexpected log output: %q", fx.log.String())
 	}
 }
+
+func TestSinkLabelsJournaldAndSkipsErrorGroups(t *testing.T) {
+	fx := newSinkFixture(t, true, nil)
+	st := agentapi.Stream{ID: "unit:postgresql@16-main.service", Service: "postgresql-16-main",
+		Container: "postgresql-16-main", Running: true, Source: "journald", Unit: "postgresql@16-main.service"}
+	ev := logs.Event{Time: time.Now(), Stream: "stderr", Lines: []string{"FATAL: the database system is starting up"}, Level: logs.Error}
+	fx.sink.Handle(t.Context(), "risdb", st, ev)
+
+	if len(fx.rec.got) != 0 {
+		t.Errorf("a unit without a project must not create an error group: %+v", fx.rec.got)
+	}
+	if len(fx.loki.entries) != 1 {
+		t.Fatalf("Loki entries = %d", len(fx.loki.entries))
+	}
+	want := loki.Labels{Host: "risdb", Service: "postgresql-16-main", Container: "postgresql-16-main", Source: "journald"}
+	if e := fx.loki.entries[0]; e.Labels != want || e.Meta["level"] != "error" {
+		t.Errorf("entry = %+v", e)
+	}
+	if got := fx.published(t); got.Source != "journald" || got.Level != "error" || got.Service != "postgresql-16-main" {
+		t.Errorf("live = %+v", got)
+	}
+}
+
+func TestSinkTreatsAMissingSourceAsDocker(t *testing.T) {
+	fx := newSinkFixture(t, true, nil)
+	st := sinkStream
+	st.Source = ""
+	fx.sink.Handle(t.Context(), "risweb", st, errorEvent())
+	if fx.loki.entries[0].Labels.Source != "docker" || fx.published(t).Source != "docker" {
+		t.Error("an agent that predates sources is a Docker agent")
+	}
+}

@@ -11,7 +11,13 @@ import (
 )
 
 // BackupPatterns match the backup units of the database host (spec §7.4).
-var BackupPatterns = []string{"afraz-pgbackrest-*", "afraz-backup-*"}
+var BackupPatterns = func() []string {
+	var out []string
+	for _, p := range agentapi.BackupUnitPrefixes {
+		out = append(out, p+"*")
+	}
+	return out
+}()
 
 // BackupMaxAge is how old the newest successful run may be before the check fails.
 const BackupMaxAge = 26 * time.Hour
