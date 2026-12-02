@@ -48,6 +48,11 @@ export function safeNext(
   }
 }
 
+/** The post-login destination from a `?next=` query string. */
+export function nextFromSearch(search: string, origin: string): string {
+  return safeNext(new URLSearchParams(search).get("next"), origin);
+}
+
 function redirectToLogin() {
   const loc = globalThis.location;
   // Already on the login page: redirecting again would loop.

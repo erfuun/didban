@@ -8,7 +8,10 @@ const err = (
   extra?: { detail?: string; retryAfter?: number },
 ) => new ApiError(status, code, extra?.detail, extra?.retryAfter);
 
-test("every known code maps to friendly copy without leaking the raw code", () => {
+// Covers the codes of internal/hub/api and internal/hub/auth the UI can meet; the
+// rest (bad_request, invalid_range, invalid_status, unsupported_media_type)
+// share one generic message.
+test("known codes map to friendly copy without leaking the raw code", () => {
   for (const code of [
     "invalid_credentials",
     "rate_limited",
@@ -19,6 +22,11 @@ test("every known code maps to friendly copy without leaking the raw code", () =
     "unauthenticated",
     "csrf",
     "not_found",
+    "method_not_allowed",
+    "bad_request",
+    "invalid_range",
+    "invalid_status",
+    "unsupported_media_type",
   ]) {
     const text = describeError(err(400, code));
     expect(text.length).toBeGreaterThan(10);

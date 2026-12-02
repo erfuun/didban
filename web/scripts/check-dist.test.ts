@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { distViolations } from "./check-dist";
+import { distViolations, layoutViolations } from "./check-dist";
 
 test("accepts external scripts and stylesheets", () => {
   const html =
@@ -13,4 +13,21 @@ test("rejects inline script, style and handlers", () => {
   expect(distViolations("<style>a{}</style>")).toHaveLength(1);
   expect(distViolations('<p style="color:red">x</p>')).toHaveLength(1);
   expect(distViolations('<button onclick="go()">x</button>')).toHaveLength(1);
+});
+
+test("layout allows only index.html, .gitkeep and assets/", () => {
+  expect(
+    layoutViolations([
+      "index.html",
+      ".gitkeep",
+      "assets/a-1.js",
+      "assets\\c-2.css",
+    ]),
+  ).toEqual([]);
+  expect(
+    layoutViolations(["chunk-1.js", "assets/ok.js", "sub/index.html"]),
+  ).toEqual([
+    "chunk-1.js is outside assets/",
+    "sub/index.html is outside assets/",
+  ]);
 });

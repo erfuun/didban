@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { api, safeNext } from "../api/client";
+import { api, nextFromSearch } from "../api/client";
 import { copy, describeError } from "../copy";
 import { queryClient } from "../queryClient";
 
@@ -16,9 +16,10 @@ export function Login() {
     try {
       await api.login(username, password);
       queryClient.clear();
-      const next = new URLSearchParams(globalThis.location.search).get("next");
       // A full navigation starts from a clean router and cache with the new session.
-      globalThis.location.assign(safeNext(next, globalThis.location.origin));
+      globalThis.location.assign(
+        nextFromSearch(globalThis.location.search, globalThis.location.origin),
+      );
     } catch (err) {
       setError(describeError(err));
       setPassword("");

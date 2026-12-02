@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { copy } from "./copy";
 import { bytes, duration, percent, timeAgo } from "./format";
 
 test("bytes formats binary units", () => {
@@ -29,7 +30,7 @@ const ago = (ms: number) => timeAgo(new Date(now - ms), new Date(now));
 
 test("timeAgo", () => {
   expect(ago(5 * 60_000)).toBe("5 min ago");
-  expect(ago(10_000)).toBe("just now");
+  expect(ago(10_000)).toBe(copy.format.justNow);
   expect(ago(-10_000)).toBe("just now");
   expect(ago(3 * 3_600_000)).toBe("3 h ago");
   expect(ago(86_400_000)).toBe("1 day ago");

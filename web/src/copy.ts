@@ -16,6 +16,17 @@ export function retryIn(seconds: number): string {
 
 export const copy = {
   appName: "Didban",
+  format: {
+    byteUnits: ["B", "KB", "MB", "GB", "TB"],
+    days: "d",
+    hours: "h",
+    minutes: "m",
+    seconds: "s",
+    justNow: "just now",
+    minAgo: (n: number) => `${n} min ago`,
+    hoursAgo: (n: number) => `${n} h ago`,
+    daysAgo: (n: number) => (n === 1 ? "1 day ago" : `${n} days ago`),
+  },
   nav: {
     label: "Main",
     overview: "Overview",
@@ -79,6 +90,7 @@ export const copy = {
     unauthenticated: "Your session has ended. Please sign in again.",
     csrf: "Your session changed. Reload the page and try again.",
     notFound: "That item could not be found.",
+    methodNotAllowed: "The hub does not support that action.",
     unsupported: "The hub could not understand that request.",
     network: "Can't reach the hub. Check your connection and try again.",
     unknown: "Something went wrong. Try again in a moment.",
@@ -110,6 +122,8 @@ export function describeError(e: unknown): string {
       return m.csrf;
     case "not_found":
       return m.notFound;
+    case "method_not_allowed":
+      return m.methodNotAllowed;
     case "bad_request":
     case "unsupported_media_type":
     case "invalid_range":

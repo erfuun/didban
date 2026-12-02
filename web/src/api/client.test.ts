@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { ApiError, api, clearMe, safeNext } from "./client";
+import { ApiError, api, clearMe, nextFromSearch, safeNext } from "./client";
 
 type Call = { url: string; method: string; headers: Headers; body?: string };
 
@@ -188,4 +188,11 @@ test("safeNext only follows same-origin relative paths", () => {
   ]) {
     expect(safeNext(bad, origin)).toBe("/");
   }
+});
+
+test("nextFromSearch decodes the query and still rejects off-origin targets", () => {
+  expect(nextFromSearch("?next=%2Flogs%3Fq%3Dx", origin)).toBe("/logs?q=x");
+  expect(nextFromSearch("?next=%2F%2Fevil.example", origin)).toBe("/");
+  expect(nextFromSearch("?next=%2F%5Cevil.example", origin)).toBe("/");
+  expect(nextFromSearch("", origin)).toBe("/");
 });

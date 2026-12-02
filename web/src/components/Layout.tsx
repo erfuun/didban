@@ -78,9 +78,26 @@ function HostIndicator() {
   }
   const old = dataIsOld(q.dataUpdatedAt, now);
   const hosts = q.data.hosts;
+  const first = hosts[0];
+  const notOk = hosts.filter((h) => hostLevel(h, old) !== "ok").length;
   return (
-    <div className="hosts" role="status" aria-label={copy.hosts.groupLabel}>
-      <span className="hosts-label">{copy.nav.hosts}</span>
+    <div
+      className="hosts"
+      role="status"
+      aria-label={copy.hosts.groupLabel}
+      title={notOk === 0 ? copy.hosts.allOk : copy.hosts.someNotOk(notOk)}
+    >
+      {first ? (
+        <Link
+          to="/hosts/$host"
+          params={{ host: first.name }}
+          className="hosts-label"
+        >
+          {copy.nav.hosts}
+        </Link>
+      ) : (
+        <span className="hosts-label">{copy.nav.hosts}</span>
+      )}
       {hosts.length === 0 && <span className="muted">{copy.hosts.none}</span>}
       {hosts.map((h) => {
         const level = hostLevel(h, old);

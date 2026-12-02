@@ -1,4 +1,6 @@
-const UNITS = ["B", "KB", "MB", "GB", "TB"];
+import { copy } from "./copy";
+
+const UNITS = copy.format.byteUnits;
 
 /** Formats a byte count with binary units, e.g. `1.5 GB`. */
 export function bytes(n: number): string {
@@ -21,10 +23,10 @@ export function percent(n: number): string {
 }
 
 const STEPS: [string, number][] = [
-  ["d", 86400],
-  ["h", 3600],
-  ["m", 60],
-  ["s", 1],
+  [copy.format.days, 86400],
+  [copy.format.hours, 3600],
+  [copy.format.minutes, 60],
+  [copy.format.seconds, 1],
 ];
 
 /** Formats seconds using at most the two largest non-zero units, e.g. `3d 4h`. */
@@ -37,17 +39,17 @@ export function duration(sec: number): string {
     if (n > 0) parts.push(`${n}${unit}`);
     if (parts.length === 2) break;
   }
-  return parts.length === 0 ? "0s" : parts.join(" ");
+  return parts.length === 0 ? `0${copy.format.seconds}` : parts.join(" ");
 }
 
 /** Formats how long before `now` the date `d` was, e.g. `5 min ago`. */
 export function timeAgo(d: Date, now: Date): string {
   const sec = Math.floor((now.getTime() - d.getTime()) / 1000);
-  if (sec < 60) return "just now";
+  if (sec < 60) return copy.format.justNow;
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min} min ago`;
+  if (min < 60) return copy.format.minAgo(min);
   const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return copy.format.hoursAgo(hours);
   const days = Math.floor(hours / 24);
-  return days === 1 ? "1 day ago" : `${days} days ago`;
+  return copy.format.daysAgo(days);
 }
