@@ -4,6 +4,11 @@ name: didban-dev
 
 services:
   hub:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     build:
       context: ../..
       args:
@@ -23,6 +28,11 @@ services:
   # Dev only: root is needed to read the Docker Desktop socket. Production
   # runs the agent as the unprivileged didban user through systemd.
   agent:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     image: didban:dev
     user: "0"
     command: ["agent", "-config", "/etc/didban/agent.json"]
@@ -35,6 +45,11 @@ services:
       - /proc:/host/proc:ro
 
   loki:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     image: grafana/loki:3.7.9
     command:
       - -config.file=/etc/loki/config.yaml
@@ -43,6 +58,11 @@ services:
       - loki_data:/loki
 
   logdemo:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     image: alpine:3.20
     command: ["sh", "/logdemo.sh"]
     volumes:

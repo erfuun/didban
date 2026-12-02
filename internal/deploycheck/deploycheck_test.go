@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func readDeploy(t *testing.T, rel string) string {
@@ -48,5 +50,41 @@ func TestAgentUnitHasNoRuntimeDirectory(t *testing.T) {
 	}
 	if !strings.Contains(readDeploy(t, "deploy/didban.tmpfiles.conf"), "d /run/didban 0750 didban didban -") {
 		t.Error("tmpfiles must create /run/didban 0750 didban:didban")
+	}
+}
+
+// Docker's json-file driver keeps container logs forever by default; every
+// service must rotate them so a chatty container cannot fill the host disk.
+func TestComposeServicesRotateLogs(t *testing.T) {
+	for _, file := range []string{"deploy/compose.yml", "deploy/dev/compose.yml"} {
+		var doc struct {
+			Services map[string]struct {
+				Logging struct {
+					Driver  string            `yaml:"driver"`
+					Options map[string]string `yaml:"options"`
+				} `yaml:"logging"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal([]byte(readDeploy(t, file)), &doc); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		for name, svc := range doc.Services {
+			l := svc.Logging
+			if l.Driver != "json-file" || l.Options["max-size"] != "10m" || l.Options["max-file"] != "3" {
+				t.Errorf("%s: service %s logging = %+v, want json-file 10m x 3", file, name, l)
+			}
+		}
+	}
+}
+
+// The production Loki config is installed under /etc/didban, so the running
+// stack never depends on the checkout it was started from.
+func TestProdLokiConfigComesFromEtc(t *testing.T) {
+	compose := readDeploy(t, "deploy/compose.yml")
+	if !strings.Contains(compose, "- /etc/didban/loki.yaml:/etc/loki/config.yaml:ro") || strings.Contains(compose, "./loki.yaml") {
+		t.Error("deploy/compose.yml must mount /etc/didban/loki.yaml read-only, not ./loki.yaml")
+	}
+	if !strings.Contains(readDeploy(t, "docs/operations/install.md"), "deploy/loki.yaml /etc/didban/loki.yaml") {
+		t.Error("install.md must install deploy/loki.yaml to /etc/didban/loki.yaml")
 	}
 }

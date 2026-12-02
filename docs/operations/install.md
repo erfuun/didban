@@ -17,10 +17,14 @@ over TLS; Loki publishes no port.
    sudo useradd --system --gid didban --no-create-home --shell /usr/sbin/nologin didban
    ```
 
-2. Install the binary (built by `docker build --build-arg VERSION=... .`, or
-   copied out of the image).
+2. Build the image from the root of the checkout and install the binary from
+   it. The `didban:local` tag is what this step and the compose file's default
+   image both use. The build pulls the `oven/bun`, `golang` and
+   `gcr.io/distroless/static-debian12` base images and downloads the npm and
+   Go modules, so it needs network access to those registries.
 
    ```sh
+   docker build -t didban:local --build-arg VERSION=... .
    docker create --name didban-extract didban:local
    docker cp didban-extract:/didban /tmp/didban && docker rm didban-extract
    sudo install -m 0755 /tmp/didban /usr/local/bin/didban
@@ -57,6 +61,7 @@ over TLS; Loki publishes no port.
    | `/etc/didban/hub/*.key` | 65532:65532 | 0600 | hub container |
    | `/etc/didban/hub/*.crt`, `hub.json` | 65532:65532 | 0644 | hub container |
    | `/etc/didban/compose.env` | root:root | 0600 | root (compose) |
+   | `/etc/didban/loki.yaml` | root:root | 0644 | Loki container |
 
    The hub container's bind mount is made by the Docker daemon, so the access
    that matters there is the mounted directory itself, not its parents.
@@ -96,13 +101,17 @@ over TLS; Loki publishes no port.
    the labels Afraz, ScholarAtlas and Didban. To pin another image, add
    `DIDBAN_IMAGE=...` to the env file.
 
-6. Start the hub and Loki.
+6. Install the Loki config and start the hub and Loki. Compose mounts
+   `/etc/didban/loki.yaml`, so the running stack does not depend on the
+   checkout's copy.
 
    ```sh
+   sudo install -o root -g root -m 0644 deploy/loki.yaml /etc/didban/loki.yaml
    sudo docker compose --env-file /etc/didban/compose.env -f deploy/compose.yml up -d
    ```
 
-   The image comes from `DIDBAN_IMAGE` (default `didban:local`).
+   The image comes from `DIDBAN_IMAGE` (default `didban:local`). Both
+   containers rotate their own logs (json-file, 10 MB × 3).
 
 7. Set the admin password (at least 12 characters; it is prompted for twice).
 

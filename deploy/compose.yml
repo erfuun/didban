@@ -7,6 +7,11 @@ services:
   hub:
     image: ${DIDBAN_IMAGE:-didban:local}
     restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "192.168.51.33:8443:8443"
     # Lets the nonroot hub open the agent socket (0660, group didban).
@@ -23,10 +28,15 @@ services:
   loki:
     image: grafana/loki:3.7.9
     restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     command:
       - -config.file=/etc/loki/config.yaml
     volumes:
-      - ./loki.yaml:/etc/loki/config.yaml:ro
+      - /etc/didban/loki.yaml:/etc/loki/config.yaml:ro
       - loki_data:/loki
 
 volumes:
