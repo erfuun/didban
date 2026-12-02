@@ -1,6 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./client";
-import type { AppDetail, Overview, ServiceDetail } from "./types";
+import { toApiParams, type LogsSearch } from "../logsSearch";
+import type {
+  AppDetail,
+  LogContext,
+  LogEvent,
+  LogsResult,
+  Overview,
+  ServiceDetail,
+} from "./types";
 
 export const OVERVIEW_POLL_MS = 15_000;
 
@@ -26,4 +34,36 @@ export const serviceQuery = (project: string, service: string) =>
         `/api/apps/${encodeURIComponent(project)}/${encodeURIComponent(service)}`,
       ),
     refetchInterval: OVERVIEW_POLL_MS,
+  });
+
+export const LOG_LIMIT = 500;
+
+/**
+ * Historical log lines. The key is the search itself, not the time: a preset
+ * range is anchored at fetch time, so Refresh moves the window forward.
+ */
+export const logsQuery = (search: LogsSearch) =>
+  queryOptions({
+    queryKey: ["logs", search],
+    queryFn: () =>
+      api.get<LogsResult>(
+        "/api/logs",
+        toApiParams(search, new Date(), LOG_LIMIT),
+      ),
+    staleTime: 30_000,
+  });
+
+export const logContextQuery = (e: LogEvent) =>
+  queryOptions({
+    queryKey: ["logContext", e.host, e.container, e.time],
+    queryFn: () =>
+      api.get<LogContext>(
+        "/api/logs/context",
+        new URLSearchParams({
+          host: e.host,
+          container: e.container,
+          time: e.time,
+        }),
+      ),
+    staleTime: 30_000,
   });

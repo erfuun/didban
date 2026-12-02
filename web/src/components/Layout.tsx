@@ -5,6 +5,7 @@ import { useNow } from "../hooks";
 import { api, clearMe } from "../api/client";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
+import { DEFAULT_LOGS_SEARCH } from "../logsSearch";
 import { dataIsOld, hostLevel, hostLevelText } from "../hostStatus";
 import { queryClient } from "../queryClient";
 import { type Theme, applyTheme, initialTheme, saveTheme } from "../theme";
@@ -147,7 +148,11 @@ export function Layout() {
           >
             {copy.nav.overview}
           </Link>
-          <Link to="/logs" activeProps={{ className: "active" }}>
+          <Link
+            to="/logs"
+            search={DEFAULT_LOGS_SEARCH}
+            activeProps={{ className: "active" }}
+          >
             {copy.nav.logs}
           </Link>
           <Link to="/errors" activeProps={{ className: "active" }}>

@@ -4,11 +4,13 @@ import { useMemo } from "react";
 import { serviceQuery } from "../api/queries";
 import { Chart, type ChartSeries } from "../components/Chart";
 import { ErrorList } from "../components/ErrorList";
+import { LogView } from "../components/LogView";
 import { PageState } from "../components/PageState";
 import { StatusMark } from "../components/StatusDot";
 import { copy } from "../copy";
 import { bytes, count, duration, percent } from "../format";
 import { findHost, useHostContext } from "../hooks";
+import type { LogsSearch } from "../logsSearch";
 import { displayLabel, displayStatus } from "../status";
 
 const CPU_SERIES: ChartSeries[] = [
@@ -41,6 +43,21 @@ export function ServicePage() {
   }, [series]);
 
   const s = q.data?.service;
+  const host = s?.host;
+  const logSearch = useMemo<LogsSearch | undefined>(
+    () =>
+      host
+        ? {
+            host,
+            project,
+            services: [service],
+            levels: [],
+            regex: false,
+            range: "live",
+          }
+        : undefined,
+    [host, project, service],
+  );
   const shown = s
     ? displayStatus(s, findHost(ctx, s.host), ctx.old)
     : "unknown";
@@ -114,6 +131,12 @@ export function ServicePage() {
           )}
           <h2>{m.errors}</h2>
           <ErrorList errors={q.data.errors} empty={m.noErrors} now={ctx.now} />
+          {logSearch && (
+            <>
+              <h2>{copy.logs.liveTitle}</h2>
+              <LogView search={logSearch} compact />
+            </>
+          )}
         </>
       )}
     </section>

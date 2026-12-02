@@ -60,7 +60,7 @@ function redirectToLogin() {
   loc.assign(`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`);
 }
 
-async function toError(res: Response): Promise<ApiError> {
+export async function toError(res: Response): Promise<ApiError> {
   let code = "unknown";
   let detail: string | undefined;
   try {

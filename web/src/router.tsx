@@ -10,6 +10,8 @@ import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
 import { AppPage } from "./pages/App";
 import { Login } from "./pages/Login";
+import { LogsPage } from "./pages/Logs";
+import { validateLogsSearch } from "./logsSearch";
 import { Overview } from "./pages/Overview";
 import { Placeholder } from "./pages/Placeholder";
 import { ServicePage } from "./pages/Service";
@@ -73,7 +75,8 @@ const routes = [
   createRoute({
     getParentRoute: () => shellRoute,
     path: "/logs",
-    component: page(copy.placeholder.logs),
+    validateSearch: validateLogsSearch,
+    component: LogsPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,

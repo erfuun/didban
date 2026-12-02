@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 import { copy } from "./copy";
 import {
   bytes,
+  clock,
   count,
   decimal,
   duration,
   percent,
   relative,
   timeAgo,
+  timeRange,
 } from "./format";
 
 test("bytes formats binary units", () => {
@@ -66,4 +68,19 @@ test("relative is undefined for unparseable and zero times", () => {
   expect(relative("not a date", at)).toBeUndefined();
   expect(relative("", at)).toBeUndefined();
   expect(relative("0001-01-01T00:00:00Z", now)).toBeUndefined();
+});
+
+test("clock shows a 24-hour time and falls back for bad input", () => {
+  expect(clock("2026-11-27T10:05:09Z")).toMatch(/^\d\d:\d\d:\d\d$/);
+  expect(clock("nope")).toBe(copy.format.none);
+});
+
+test("timeRange spans two times on one day or two days", () => {
+  expect(timeRange("2026-11-27T10:00:00Z", "2026-11-27T10:30:00Z")).toMatch(
+    /^\d\d:\d\d–\d\d:\d\d$/,
+  );
+  expect(timeRange("2026-11-20T10:00:00Z", "2026-11-27T10:30:00Z")).toContain(
+    "–",
+  );
+  expect(timeRange("nope", "2026-11-27T10:30:00Z")).toBe(copy.format.none);
 });

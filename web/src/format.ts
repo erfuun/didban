@@ -75,3 +75,57 @@ export function relative(iso: string, now: number): string | undefined {
   if (Number.isNaN(t) || t < 0) return undefined;
   return timeAgo(new Date(t), new Date(now));
 }
+
+const CLOCK_SECONDS = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+const CLOCK_MINUTES = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+const DAY_MINUTES = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function parse(iso: string): Date | undefined {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? undefined : new Date(t);
+}
+
+/** Formats an RFC 3339 time as a local 24-hour clock time, `10:05:09`. */
+export function clock(iso: string): string {
+  const d = parse(iso);
+  return d ? CLOCK_SECONDS.format(d) : copy.format.none;
+}
+
+/** Formats a span as `02:10–03:40`, adding the dates when it crosses midnight. */
+export function timeRange(fromIso: string, toIso: string): string {
+  const from = parse(fromIso);
+  const to = parse(toIso);
+  if (!from || !to) return copy.format.none;
+  if (from.toDateString() === to.toDateString())
+    return `${CLOCK_MINUTES.format(from)}–${CLOCK_MINUTES.format(to)}`;
+  return `${DAY_MINUTES.format(from)}–${DAY_MINUTES.format(to)}`;
+}
+
+/** An RFC 3339 time as the value of a `datetime-local` input (local, to the minute). */
+export function localInputValue(iso: string | undefined): string {
+  const d = iso ? parse(iso) : undefined;
+  if (!d) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** The inverse of localInputValue: a `datetime-local` value as an RFC 3339 UTC time. */
+export function isoFromLocalInput(value: string): string | undefined {
+  const d = value ? parse(value) : undefined;
+  return d ? d.toISOString() : undefined;
+}
