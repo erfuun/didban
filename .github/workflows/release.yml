@@ -1,0 +1,145 @@
+name: Release
+
+# Push a tag like v0.3.0 to publish. The tag must point at a commit on main,
+# must match vMAJOR.MINOR.PATCH[-prerelease], CHANGELOG.md must have a section
+# for it, and the full CI suite must pass before anything is built or pushed.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate tag
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::tag '$tag' is not vMAJOR.MINOR.PATCH[-prerelease]"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag $tag is not on main"; exit 1
+          fi
+          version="${tag#v}"
+          if ! grep -q "^## \[${version//./\\.}\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [${version}]' section"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+
+  ci:
+    name: CI
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+
+  binaries:
+    name: Binaries (${{ matrix.arch }})
+    needs: [gate, ci]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+      - name: Build UI (embedded into the binary)
+        working-directory: web
+        run: bun install --frozen-lockfile && bun run build
+      - name: Build static binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          mkdir -p out
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o out/didban ./cmd/didban
+          name="didban_${VERSION}_linux_${{ matrix.arch }}"
+          mkdir "$name"
+          cp out/didban README.md CHANGELOG.md "$name"/
+          cp -r deploy "$name"/deploy
+          tar -czf "${name}.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.arch }}
+          path: didban_*.tar.gz
+
+  image:
+    name: Container image
+    needs: [gate, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.gate.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.gate.outputs.prerelease == 'false' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ needs.gate.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish:
+    name: GitHub release
+    needs: [gate, binaries, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+      - name: Checksums and release notes
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          sha256sum didban_*.tar.gz > SHA256SUMS
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on {print}' CHANGELOG.md > NOTES.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: NOTES.md
+          prerelease: ${{ needs.gate.outputs.prerelease == 'true' }}
+          files: |
+            didban_*.tar.gz
+            SHA256SUMS
