@@ -29,23 +29,41 @@ over TLS; Loki publishes no port.
 3. Create the certificates. The CA key never leaves `/etc/didban/pki`.
 
    ```sh
-   sudo install -d -m 0750 /etc/didban /etc/didban/pki /etc/didban/hub
+   # /etc/didban is traversable by the didban group; pki stays root-only.
+   sudo install -d -o root -g didban -m 0750 /etc/didban
+   sudo install -d -o root -g root -m 0700 /etc/didban/pki
+   sudo install -d -o 65532 -g 65532 -m 0750 /etc/didban/hub
    sudo /usr/local/bin/didban keys init -out /etc/didban/pki -hub-ip 192.168.51.33 -agent risweb
    cd /etc/didban/pki
-   # Hub container (runs as uid 65532).
-   sudo cp ca.crt hub-web.crt hub-web.key hub-client.crt hub-client.key /etc/didban/hub/
-   sudo chown -R 65532:65532 /etc/didban/hub
-   sudo chmod 0600 /etc/didban/hub/*.key
-   # Agent (runs as didban).
-   sudo cp ca.crt agent-risweb.crt agent-risweb.key /etc/didban/
-   sudo chown didban:didban /etc/didban/ca.crt /etc/didban/agent-risweb.*
-   sudo chmod 0600 /etc/didban/agent-risweb.key
+   # Hub container (uid 65532) reads /etc/didban/hub through its bind mount.
+   sudo install -o 65532 -g 65532 -m 0644 ca.crt hub-web.crt hub-client.crt /etc/didban/hub/
+   sudo install -o 65532 -g 65532 -m 0600 hub-web.key hub-client.key /etc/didban/hub/
+   # Agent (user didban).
+   sudo install -o root -g didban -m 0644 ca.crt agent-risweb.crt /etc/didban/
+   sudo install -o didban -g didban -m 0600 agent-risweb.key /etc/didban/
    ```
+
+   Resulting access:
+
+   | Path | Owner:group | Mode | Read by |
+   | --- | --- | --- | --- |
+   | `/etc/didban` | root:didban | 0750 | didban (traverse) |
+   | `/etc/didban/pki` (CA key) | root:root | 0700 | root only |
+   | `/etc/didban/ca.crt`, `agent-risweb.crt` | root:didban | 0644 | agent |
+   | `/etc/didban/agent-risweb.key` | didban:didban | 0600 | agent |
+   | `/etc/didban/agent.json` | root:didban | 0640 | agent |
+   | `/etc/didban/hub` | 65532:65532 | 0750 | hub container |
+   | `/etc/didban/hub/*.key` | 65532:65532 | 0600 | hub container |
+   | `/etc/didban/hub/*.crt`, `hub.json` | 65532:65532 | 0644 | hub container |
+   | `/etc/didban/compose.env` | root:root | 0600 | root (compose) |
+
+   The hub container's bind mount is made by the Docker daemon, so the access
+   that matters there is the mounted directory itself, not its parents.
 
 4. Write the agent config and enable the service.
 
    ```sh
-   sudo cp deploy/agent.example.json /etc/didban/agent.json
+   sudo install -o root -g didban -m 0640 deploy/agent.example.json /etc/didban/agent.json
    sudo cp deploy/didban.tmpfiles.conf /etc/tmpfiles.d/didban.conf
    sudo systemd-tmpfiles --create /etc/tmpfiles.d/didban.conf
    sudo cp deploy/didban-agent.service /etc/systemd/system/
@@ -60,22 +78,24 @@ over TLS; Loki publishes no port.
    mode 0660 (owner and group `didban`). The hub container reaches it through
    `group_add` with the `didban` group id.
 
-5. Write the hub config and export the group id.
+5. Write the hub config and persist the group id for compose. An `export` only
+   lives in one shell, so it goes in a root-owned env file that every compose
+   command below passes with `--env-file`.
 
    ```sh
-   sudo cp deploy/hub.example.json /etc/didban/hub/hub.json
-   sudo chown 65532:65532 /etc/didban/hub/hub.json
-   export DIDBAN_AGENT_GID=$(getent group didban | cut -d: -f3)
+   sudo install -o 65532 -g 65532 -m 0644 deploy/hub.example.json /etc/didban/hub/hub.json
+   echo "DIDBAN_AGENT_GID=$(getent group didban | cut -d: -f3)" | sudo install -o root -g root -m 0600 /dev/stdin /etc/didban/compose.env
    ```
 
    `hub.json` lists the agent `risweb` at `unix:/run/didban/agent.sock` and
    maps the Compose projects `afraz-prod`, `scholaratlas-prod` and `didban` to
-   the labels Afraz, ScholarAtlas and Didban.
+   the labels Afraz, ScholarAtlas and Didban. To pin another image, add
+   `DIDBAN_IMAGE=...` to the env file.
 
 6. Start the hub and Loki.
 
    ```sh
-   docker compose -f deploy/compose.yml up -d
+   sudo docker compose --env-file /etc/didban/compose.env -f deploy/compose.yml up -d
    ```
 
    The image comes from `DIDBAN_IMAGE` (default `didban:local`).
@@ -83,7 +103,7 @@ over TLS; Loki publishes no port.
 7. Set the admin password (at least 12 characters; it is prompted for twice).
 
    ```sh
-   docker compose -f deploy/compose.yml exec -it hub /didban user set-password -data /data
+   sudo docker compose --env-file /etc/didban/compose.env -f deploy/compose.yml exec -it hub /didban user set-password -data /data
    ```
 
 8. Open `https://192.168.51.33:8443/` and trust the certificate (it is signed by
@@ -95,7 +115,7 @@ over TLS; Loki publishes no port.
 ## Rollback
 
 ```sh
-docker compose -f deploy/compose.yml down          # add -v to also delete the data and Loki volumes
+sudo docker compose --env-file /etc/didban/compose.env -f deploy/compose.yml down   # add -v to also delete the data and Loki volumes
 sudo systemctl disable --now didban-agent
 ```
 

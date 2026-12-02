@@ -4,3 +4,5 @@ web/node_modules
 web/dist
 deploy/dev/keys
 *.db*
+**/.env
+deploy/dev/.env

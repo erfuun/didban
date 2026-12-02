@@ -29,6 +29,8 @@ services:
     volumes:
       - ./agent.json:/etc/didban/agent.json:ro
       - ./keys:/keys:ro
+      # ":ro" does not limit Docker API access: connecting to the socket still
+      # allows every API call. Dev only; this agent has full control of Docker.
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /proc:/host/proc:ro
 

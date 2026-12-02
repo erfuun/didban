@@ -2,6 +2,8 @@
 # Replays testdata/logs/*.log forever with fresh timestamps, so the dev UI
 # always has recent errors and tracebacks. Only the leading timestamp of each
 # line is rewritten; continuation lines (tracebacks) pass through unchanged.
+# Note: Loki deduplicates identical lines within the same second, so the
+# replayed events are not guaranteed to all appear twice in one burst.
 LOGDIR=${LOGDIR:-/logs}
 INTERVAL=${INTERVAL:-20}
 

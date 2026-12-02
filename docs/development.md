@@ -8,7 +8,8 @@ go vet ./... && gofmt -l .     # gofmt must print nothing
 cd web && bun test && bun run typecheck && bun run lint && bun run build
 ```
 
-The race detector needs cgo-free Linux; run it in Docker (from Git Bash):
+The race detector needs cgo, and the Windows dev host has no cgo toolchain,
+so run it in the golang container (from Git Bash):
 
 ```sh
 MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/src -w /src golang:1.27 go test -race ./...
@@ -50,7 +51,9 @@ fails to start with "forbidden by its access permissions"), set
    ```
 
 4. Open `https://127.0.0.1:8443/` and accept the dev certificate. In the
-   Overview the host is `agent`; in Logs pick the service `logdemo`.
+   Overview the host is `agent`; in Logs pick the service `logdemo`. The traceback
+fixture groups as `KeyError: 'org_unit' (apps.cartable.selectors:scope_for)`,
+because the title uses the innermost application frame.
 
 The dev agent runs as root and mounts the Docker socket and `/proc` read-only
 (`proc_root` is `/host/proc`). That is for Docker Desktop only; production runs
