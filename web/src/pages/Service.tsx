@@ -10,7 +10,7 @@ import { StatusMark } from "../components/StatusDot";
 import { copy } from "../copy";
 import { bytes, count, duration, percent } from "../format";
 import { findHost, useHostContext } from "../hooks";
-import type { LogsSearch } from "../logsSearch";
+import { type LogsSearch, isLabel } from "../logsSearch";
 import { displayLabel, displayStatus } from "../status";
 
 const CPU_SERIES: ChartSeries[] = [
@@ -46,7 +46,7 @@ export function ServicePage() {
   const host = s?.host;
   const logSearch = useMemo<LogsSearch | undefined>(
     () =>
-      host
+      host && isLabel(project) && isLabel(service)
         ? {
             host,
             project,
@@ -136,6 +136,11 @@ export function ServicePage() {
               <h2>{copy.logs.liveTitle}</h2>
               <LogView search={logSearch} compact />
             </>
+          )}
+          {!logSearch && (
+            <p role="alert" className="form-error">
+              {copy.logs.invalidService}
+            </p>
           )}
         </>
       )}

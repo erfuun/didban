@@ -1,6 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./client";
-import { toApiParams, type LogsSearch } from "../logsSearch";
+import {
+  toApiParams,
+  toLiveParams,
+  toOutageParams,
+  type LogsSearch,
+} from "../logsSearch";
 import type {
   AppDetail,
   LogContext,
@@ -66,4 +71,18 @@ export const logContextQuery = (e: LogEvent) =>
         }),
       ),
     staleTime: 30_000,
+  });
+
+export const OUTAGE_POLL_MS = 60_000;
+
+/**
+ * Collection gaps in the last hour for a live view, which has no history
+ * response to carry them. One line is enough; only `outages` is read.
+ */
+export const outagesQuery = (search: LogsSearch) =>
+  queryOptions({
+    queryKey: ["outages", toLiveParams(search).toString()],
+    queryFn: () =>
+      api.get<LogsResult>("/api/logs", toOutageParams(search, new Date())),
+    refetchInterval: OUTAGE_POLL_MS,
   });

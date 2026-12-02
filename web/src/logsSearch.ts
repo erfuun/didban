@@ -62,6 +62,11 @@ function isoTime(v: unknown): string | undefined {
   return s && ISO.test(s) && !Number.isNaN(Date.parse(s)) ? s : undefined;
 }
 
+/** True when `s` is a valid host, app or service label. */
+export function isLabel(s: string): boolean {
+  return LABEL.test(s);
+}
+
 function label(v: unknown): string | undefined {
   const s = scalar(v);
   return s && LABEL.test(s) ? s : undefined;
@@ -140,4 +145,37 @@ const EPOCH = new Date(0);
 /** The live stream's query string: it has no time bounds, so nothing depends on the clock. */
 export function toLiveParams(s: LogsSearch): URLSearchParams {
   return toApiParams({ ...s, range: "live" }, EPOCH);
+}
+
+/** The latest search with `patch` applied; call it on the search the URL holds now. */
+export function patchSearch(
+  prev: LogsSearch,
+  patch: Partial<LogsSearch>,
+): LogsSearch {
+  return { ...prev, ...patch };
+}
+
+/**
+ * Only the keys that differ from what validateLogsSearch fills in, so URLs
+ * stay short: no empty lists, no `regex=false`, no default range.
+ */
+export function stripDefaults(s: LogsSearch): Partial<LogsSearch> {
+  const out: Partial<LogsSearch> = {};
+  if (s.host) out.host = s.host;
+  if (s.project) out.project = s.project;
+  if (s.services.length > 0) out.services = s.services;
+  if (s.levels.length > 0) out.levels = s.levels;
+  if (s.q) out.q = s.q;
+  if (s.regex) out.regex = true;
+  if (s.range !== "1h") out.range = s.range;
+  if (s.range === "custom") {
+    out.from = s.from;
+    out.to = s.to;
+  }
+  return out;
+}
+
+/** The outage lookup for a live view: same filters, the last hour, one line. */
+export function toOutageParams(s: LogsSearch, now: Date): URLSearchParams {
+  return toApiParams({ ...s, range: "1h" }, now, 1);
 }

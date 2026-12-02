@@ -43,28 +43,67 @@ export interface LiveOptions {
   createSource?: (url: string) => EventSourceLike;
   /** Runs `fn` after `ms` and returns a canceller. */
   schedule?: (fn: () => void, ms: number) => () => void;
-  /** Finds out why a stream failed; EventSource itself never says. */
-  probe?: (url: string) => Promise<ProbeResult>;
+  /** Finds out why a stream never opened; EventSource itself never says. */
+  probe?: (url: string, signal: AbortSignal) => Promise<ProbeResult>;
+}
+
+export const PROBE_TIMEOUT_MS = 5000;
+
+export interface ProbeDeps {
+  timeoutMs?: number;
+  /** Re-checks the session; rejects with an ApiError 401 when it is gone. */
+  checkSession?: () => Promise<unknown>;
+  fetchFn?: (url: string, init: RequestInit) => Promise<Response>;
+}
+
+/** Rejects when `signal` aborts, without cancelling the work being waited on. */
+function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("aborted"));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    p.then(resolve, reject).finally(() =>
+      signal.removeEventListener("abort", onAbort),
+    );
+  });
 }
 
 /**
- * After a failed stream: re-check the session through the normal client (a 401
- * then takes the login redirect and the stream stays down), then learn the
- * stream's own status, because EventSource hides it. The probe stream is
- * aborted as soon as its headers arrive.
+ * Run only after an attempt that never opened: re-check the session through
+ * the normal client (a 401 then takes the login redirect and the stream stays
+ * down), then learn the stream's own status, because EventSource hides it. The
+ * probe stream is aborted as soon as its headers arrive. Both steps stop on
+ * unsubscribe (`signal`) and each is bounded by its own timeout.
  */
-async function defaultProbe(url: string): Promise<ProbeResult> {
-  clearMe();
+export async function probeStream(
+  url: string,
+  signal: AbortSignal,
+  deps: ProbeDeps = {},
+): Promise<ProbeResult> {
+  const timeoutMs = deps.timeoutMs ?? PROBE_TIMEOUT_MS;
+  const checkSession =
+    deps.checkSession ??
+    (() => {
+      clearMe();
+      return getMe();
+    });
+  const fetchFn = deps.fetchFn ?? ((u, init) => fetch(u, init));
+  const step = () => AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+
   try {
-    await getMe();
+    const s = step();
+    await untilAborted(checkSession(), s);
   } catch (e) {
     return e instanceof ApiError && e.status === 401
       ? { kind: "stop", error: e }
       : { kind: "retry" };
   }
   const abort = new AbortController();
+  const s = step();
+  const onAbort = () => abort.abort();
+  s.addEventListener("abort", onAbort, { once: true });
   try {
-    const res = await fetch(url, {
+    const res = await fetchFn(url, {
       credentials: "same-origin",
       signal: abort.signal,
     });
@@ -77,6 +116,7 @@ async function defaultProbe(url: string): Promise<ProbeResult> {
   } catch {
     return { kind: "retry" };
   } finally {
+    s.removeEventListener("abort", onAbort);
     abort.abort();
   }
 }
@@ -110,29 +150,21 @@ export function subscribeLogs(
       const id = setTimeout(fn, ms);
       return () => clearTimeout(id);
     });
-  const probe = opts.probe ?? defaultProbe;
+  const probe = opts.probe ?? probeStream;
+  const unsubscribed = new AbortController();
 
   let closed = false;
   let source: EventSourceLike | undefined;
   let cancelTimer: (() => void) | undefined;
   let delay = BACKOFF_START_MS;
   let reconnected = false;
-  let failedBefore = false;
+  let everOpened = false;
 
   const emit = (status: LiveState["status"], error?: unknown) =>
     opts.onState?.({ status, reconnected, error });
 
-  const fail = async (src: EventSourceLike) => {
-    src.close();
-    if (closed) return;
-    emit("retrying");
-    const result = await probe(url);
-    if (closed) return;
-    if (result.kind === "stop") {
-      emit("failed", result.error);
-      return;
-    }
-    emit("retrying", result.error);
+  const retryLater = (error?: unknown) => {
+    emit("retrying", error);
     const wait = delay;
     delay = nextBackoff(delay);
     cancelTimer = schedule(() => {
@@ -141,14 +173,33 @@ export function subscribeLogs(
     }, wait);
   };
 
+  // An attempt that never opened may have failed for a reason worth knowing
+  // (lost session, too many streams, bad filter); a drop after a good open is
+  // just a dropped connection and reconnects directly.
+  const fail = async (opened: boolean) => {
+    if (opened) {
+      retryLater();
+      return;
+    }
+    emit("retrying");
+    const result = await probe(url, unsubscribed.signal);
+    if (closed) return;
+    if (result.kind === "stop") emit("failed", result.error);
+    else retryLater(result.error);
+  };
+
   const open = () => {
     emit("connecting");
     const src = createSource(url);
     source = src;
+    let opened = false;
     let failed = false;
     src.addEventListener("open", () => {
       if (closed || source !== src) return;
-      if (failedBefore) reconnected = true;
+      // Lines sent while an earlier attempt was down are gone.
+      if (everOpened) reconnected = true;
+      everOpened = true;
+      opened = true;
       delay = BACKOFF_START_MS;
       emit("open");
     });
@@ -160,8 +211,8 @@ export function subscribeLogs(
     src.addEventListener("error", () => {
       if (closed || source !== src || failed) return;
       failed = true;
-      failedBefore = true;
-      void fail(src);
+      src.close();
+      void fail(opened);
     });
   };
 
@@ -169,6 +220,7 @@ export function subscribeLogs(
   return () => {
     if (closed) return;
     closed = true;
+    unsubscribed.abort();
     cancelTimer?.();
     source?.close();
   };

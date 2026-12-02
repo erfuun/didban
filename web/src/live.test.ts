@@ -10,6 +10,7 @@ import {
   type ProbeResult,
   appendCapped,
   nextBackoff,
+  probeStream,
   subscribeLogs,
 } from "./live";
 
@@ -66,6 +67,7 @@ function harness(probeResults: ProbeResult[] = []) {
   const states: LiveState[] = [];
   const events: LogEvent[] = [];
   const probes: string[] = [];
+  const signals: AbortSignal[] = [];
   const stop = subscribeLogs(
     new URLSearchParams("host=h"),
     (e) => events.push(e),
@@ -83,7 +85,8 @@ function harness(probeResults: ProbeResult[] = []) {
           t.cancelled = true;
         };
       },
-      probe: async (url) => {
+      probe: async (url, signal) => {
+        signals.push(signal);
         probes.push(url);
         return probeResults.shift() ?? { kind: "retry" };
       },
@@ -96,7 +99,7 @@ function harness(probeResults: ProbeResult[] = []) {
     t.cancelled = true;
     t.fn();
   };
-  return { sources, timers, states, events, probes, stop, tick, fire };
+  return { sources, timers, states, events, probes, signals, stop, tick, fire };
 }
 
 test("connects, reports open and delivers parsed log events only", () => {
@@ -111,31 +114,95 @@ test("connects, reports open and delivers parsed log events only", () => {
   expect(h.events.map((e) => e.text)).toEqual(["1"]);
 });
 
-test("error closes the source, probes, then reconnects with backoff", async () => {
+test("a drop after a successful open reconnects with backoff and no probe", async () => {
   const h = harness();
   h.sources[0]?.emit("open");
   h.sources[0]?.emit("error");
   expect(h.sources[0]?.closed).toBe(true);
   expect(h.states.at(-1)?.status).toBe("retrying");
   await h.tick();
-  expect(h.probes).toHaveLength(1);
+  expect(h.probes).toHaveLength(0);
   expect(h.timers.at(-1)?.ms).toBe(1000);
   h.fire();
   expect(h.sources).toHaveLength(2);
   expect(h.states.at(-1)?.status).toBe("connecting");
-  // A failure before any successful open doubles the delay.
+});
+
+test("failed attempts probe and double the delay; success resets it", async () => {
+  const h = harness();
+  h.sources[0]?.emit("error");
+  await h.tick();
+  expect(h.probes).toHaveLength(1);
+  expect(h.timers.at(-1)?.ms).toBe(1000);
+  h.fire();
   h.sources[1]?.emit("error");
   await h.tick();
+  expect(h.probes).toHaveLength(2);
   expect(h.timers.at(-1)?.ms).toBe(2000);
   h.fire();
   h.sources[2]?.emit("open");
   const s = h.states.at(-1);
   expect(s?.status).toBe("open");
-  expect(s?.reconnected).toBe(true);
-  // A successful open resets the delay.
+  // No attempt had opened before, so nothing can be missing.
+  expect(s?.reconnected).toBe(false);
+  // A successful open resets the delay, and a drop after it needs no probe.
   h.sources[2]?.emit("error");
   await h.tick();
+  expect(h.probes).toHaveLength(2);
   expect(h.timers.at(-1)?.ms).toBe(1000);
+});
+
+test("reconnected is set only after an earlier attempt had opened", async () => {
+  const h = harness();
+  h.sources[0]?.emit("error");
+  await h.tick();
+  h.fire();
+  h.sources[1]?.emit("open");
+  expect(h.states.at(-1)?.reconnected).toBe(false);
+  h.sources[1]?.emit("error");
+  await h.tick();
+  h.fire();
+  h.sources[2]?.emit("open");
+  expect(h.states.at(-1)?.reconnected).toBe(true);
+});
+
+test("unsubscribing aborts the pending probe", async () => {
+  const h = harness();
+  h.sources[0]?.emit("error");
+  expect(h.signals[0]?.aborted).toBe(false);
+  h.stop();
+  expect(h.signals[0]?.aborted).toBe(true);
+});
+
+test("a probe that times out means retry, not stop", async () => {
+  let aborted = false;
+  const r = await probeStream("/x", new AbortController().signal, {
+    timeoutMs: 10,
+    checkSession: () => new Promise(() => {}),
+    fetchFn: async () => {
+      aborted = true;
+      return new Response("", { status: 200 });
+    },
+  });
+  expect(r.kind).toBe("retry");
+  expect(aborted).toBe(false);
+});
+
+test("probe reports a 429 as retry with the hub's error and a 400 as stop", async () => {
+  const mk = (status: number, error: string) => async () =>
+    new Response(JSON.stringify({ error, detail: "bad" }), { status });
+  const ok = async () => {};
+  const a = await probeStream("/x", new AbortController().signal, {
+    checkSession: ok,
+    fetchFn: mk(429, "too_many_streams"),
+  });
+  expect(a.kind).toBe("retry");
+  expect((a.error as ApiError).code).toBe("too_many_streams");
+  const b = await probeStream("/x", new AbortController().signal, {
+    checkSession: ok,
+    fetchFn: mk(400, "invalid_query"),
+  });
+  expect(b.kind).toBe("stop");
 });
 
 test("first connection is not flagged as reconnected", () => {

@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { type LogsSearch, toApiParams, validateLogsSearch } from "./logsSearch";
+import {
+  type LogsSearch,
+  isLabel,
+  patchSearch,
+  stripDefaults,
+  toApiParams,
+  toOutageParams,
+  validateLogsSearch,
+} from "./logsSearch";
 
 const base: LogsSearch = {
   host: "risweb",
@@ -146,4 +154,68 @@ test("regex is sent only as 1 and omitted when off", () => {
   expect(toApiParams({ ...base, regex: true }, now).has("regex")).toBe(false);
   expect(toApiParams(base, now).has("q")).toBe(false);
   expect(toApiParams(base, now).has("project")).toBe(false);
+});
+
+test("a patch applied to the latest search keeps other changes", () => {
+  // The debounced text box patches whatever the URL holds when it fires, so a
+  // level chosen during the debounce survives.
+  const latest = { ...base, levels: ["error"] };
+  expect(patchSearch(latest, { q: "boom" })).toEqual({
+    ...base,
+    levels: ["error"],
+    q: "boom",
+  });
+});
+
+test("stripDefaults leaves only non-default keys", () => {
+  expect(stripDefaults({ ...base, host: "" })).toEqual({});
+  expect(stripDefaults(base)).toEqual({ host: "risweb" });
+  expect(
+    stripDefaults({
+      ...base,
+      project: "ris",
+      services: ["web"],
+      levels: ["error"],
+      q: "x",
+      regex: true,
+      range: "live",
+    }),
+  ).toEqual({
+    host: "risweb",
+    project: "ris",
+    services: ["web"],
+    levels: ["error"],
+    q: "x",
+    regex: true,
+    range: "live",
+  });
+  expect(stripDefaults({ ...base, q: "" })).toEqual({ host: "risweb" });
+  const custom = stripDefaults({
+    ...base,
+    range: "custom",
+    from: "2026-11-27T08:00:00Z",
+    to: "2026-11-27T09:00:00Z",
+  });
+  expect(custom.from).toBe("2026-11-27T08:00:00Z");
+  // What the router writes to the URL still validates back to the same search.
+  expect(validateLogsSearch(stripDefaults(base))).toEqual(base);
+});
+
+test("outage params cover the last hour with the same filters, one line", () => {
+  const p = toOutageParams(
+    { ...base, range: "live", project: "ris", services: ["web"], q: "x" },
+    now,
+  );
+  expect(p.get("from")).toBe("2026-11-27T09:00:00.000Z");
+  expect(p.get("to")).toBe("2026-11-27T10:00:00.000Z");
+  expect(p.get("limit")).toBe("1");
+  expect(p.get("host")).toBe("risweb");
+  expect(p.getAll("service")).toEqual(["web"]);
+});
+
+test("isLabel applies the label rule", () => {
+  expect(isLabel("web-1")).toBe(true);
+  expect(isLabel("Web")).toBe(false);
+  expect(isLabel("a b")).toBe(false);
+  expect(isLabel("")).toBe(false);
 });

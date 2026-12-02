@@ -168,6 +168,8 @@ export const copy = {
     download: "Download",
     openInLogs: "Open in Logs",
     liveTitle: "Live logs",
+    invalidService:
+      "Live logs are not available: this app or service name is not valid.",
     jumpToLatest: "Jump to latest",
     paused: "Auto-scroll is paused while you scroll up.",
     connecting: "Connecting to live logs…",

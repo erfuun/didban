@@ -11,7 +11,7 @@ import { copy, describeError } from "./copy";
 import { AppPage } from "./pages/App";
 import { Login } from "./pages/Login";
 import { LogsPage } from "./pages/Logs";
-import { validateLogsSearch } from "./logsSearch";
+import { stripDefaults, validateLogsSearch } from "./logsSearch";
 import { Overview } from "./pages/Overview";
 import { Placeholder } from "./pages/Placeholder";
 import { ServicePage } from "./pages/Service";
@@ -76,6 +76,12 @@ const routes = [
     getParentRoute: () => shellRoute,
     path: "/logs",
     validateSearch: validateLogsSearch,
+    // Keep default values out of the URL so shared links stay short.
+    search: {
+      middlewares: [
+        ({ search, next }) => stripDefaults(next(search)) as typeof search,
+      ],
+    },
     component: LogsPage,
   }),
   createRoute({
