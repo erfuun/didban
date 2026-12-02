@@ -120,6 +120,8 @@ export function HostPage() {
   // Without a fresh overview entry nothing vouches for the host, so it cannot read as ok.
   const live = findHost(ctx, host);
   const seen = live ?? h;
+  // Until the overview has answered nothing is known yet: neutral, never "ok".
+  const pending = ctx.hosts === undefined;
   const level = h
     ? live
       ? hostLevel(live, ctx.old)
@@ -138,15 +140,15 @@ export function HostPage() {
       {h && seen && level && q.data && (
         <>
           <p>
-            <span className={`chip chip-${level}`}>
+            <span className={pending ? "chip" : `chip chip-${level}`}>
               <span className="dot" aria-hidden="true" />
-              {hostLevelText(level)}
+              {pending ? copy.status.unknownPending : hostLevelText(level)}
             </span>{" "}
             <span className="muted" title={exactTime(seen.lastSeen, now)}>
               {seenText(seen.lastSeen, now)}
             </span>
           </p>
-          {level !== "ok" && seen.lastError && (
+          {!pending && level !== "ok" && seen.lastError && (
             <p className="muted">
               {m.lastError}: <bdi className="mono">{seen.lastError}</bdi>
             </p>

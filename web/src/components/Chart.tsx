@@ -99,7 +99,9 @@ function PlotView({
           y: { range: (_u, _min, max) => [0, yMax ?? Math.max(max * 1.1, 1)] },
         },
         axes: [
-          xValues ? { ...axis, values: (_u, vals) => xValues(vals) } : axis,
+          xValues
+            ? { ...axis, space: 90, values: (_u, vals) => xValues(vals) }
+            : axis,
           { ...axis, size: 64, values: (_u, vals) => vals.map(format) },
         ],
         series: [

@@ -159,7 +159,7 @@ export function axisDay(epochSec: number): string {
   return DAY.format(new Date(epochSec * 1000));
 }
 
-/** Epoch seconds as `27 Nov 14:00`. */
+/** Epoch seconds as `27 Nov, 14:00`. */
 export function axisDayClock(epochSec: number): string {
   return DAY_MINUTES.format(new Date(epochSec * 1000));
 }
@@ -172,8 +172,8 @@ function dayKey(epochSec: number): string {
 /**
  * Wording for the x-axis ticks of a host chart range. Short ranges show the
  * clock; 24 h adds the date to the first tick and to any tick that starts a new
- * day, so a window crossing midnight is unambiguous; 7 d shows day and hour so
- * sub-day steps do not repeat; 30 d shows the day.
+ * day, so a window crossing midnight is unambiguous; 7 d shows the date at midnight and
+ * the bare time between; 30 d shows the day.
  */
 export function axisValuesFor(
   range: "1h" | "24h" | "7d" | "30d",
@@ -190,7 +190,14 @@ export function axisValuesFor(
             : axisClock(t);
         });
     case "7d":
-      return (ticks) => ticks.map(axisDayClock);
+      // Half-day ticks: a date at midnight and the bare time between keep labels short.
+      return (ticks) =>
+        ticks.map((t) => {
+          const d = new Date(t * 1000);
+          return d.getHours() === 0 && d.getMinutes() === 0
+            ? axisDay(t)
+            : axisClock(t);
+        });
     case "30d":
       return (ticks) => ticks.map(axisDay);
   }
