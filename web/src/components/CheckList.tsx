@@ -65,27 +65,27 @@ export function CheckList({
       {checks.length === 0 ? (
         <p className="muted">{c.none}</p>
       ) : (
-        <ul className="check-list">
+        <ul className="result-list">
           {checks.map((check) => {
             const shown = shownFor(check, ctx);
             return (
-              <li key={check.id} className="check-row">
-                <div className="check-head">
+              <li key={check.id} className="result-row">
+                <div className="result-head">
                   <StatusMark shown={shown} />
                   <strong>{check.label}</strong>
                   <span className="muted">{c.status[shown]}</span>
-                  <span className="muted check-updated" title={check.updatedAt}>
+                  <span className="muted result-updated" title={check.updatedAt}>
                     {c.columns.updated}{" "}
                     {relative(check.updatedAt, ctx.now) ?? copy.format.none}
                   </span>
                 </div>
-                <p className="check-result">
+                <p className="result-text">
                   <bdi>{resultText(check)}</bdi>
                 </p>
                 {check.detail && (
                   <details>
                     <summary>{c.details}</summary>
-                    <pre className="check-detail">{check.detail}</pre>
+                    <pre className="result-detail">{check.detail}</pre>
                   </details>
                 )}
               </li>

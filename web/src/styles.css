@@ -1001,36 +1001,36 @@ body {
 }
 
 /* Checks */
-.check-list {
+.result-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.check-row {
+.result-row {
   padding: 0.7rem 0;
   border-bottom: 1px solid var(--color-border-subtle);
 }
-.check-row:first-child {
+.result-row:first-child {
   padding-top: 0;
 }
-.check-row:last-child {
+.result-row:last-child {
   padding-bottom: 0;
   border-bottom: 0;
 }
-.check-head {
+.result-head {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
 }
-.check-updated {
+.result-updated {
   margin-inline-start: auto;
   font-size: 0.85rem;
 }
-.check-result {
+.result-text {
   margin: 0.25rem 0 0;
 }
-.check-detail {
+.result-detail {
   margin: 0.4rem 0 0;
   padding: 0.5rem;
   overflow-x: auto;
