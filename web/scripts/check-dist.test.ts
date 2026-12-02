@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { distViolations, layoutViolations } from "./check-dist";
+import {
+  bundleViolations,
+  distViolations,
+  layoutViolations,
+} from "./check-dist";
 
 test("accepts external scripts and stylesheets", () => {
   const html =
@@ -30,4 +34,12 @@ test("layout allows only index.html, .gitkeep and assets/", () => {
     "chunk-1.js is outside assets/",
     "sub/index.html is outside assets/",
   ]);
+});
+
+test("rejects a bundle built in React development mode", () => {
+  expect(bundleViolations("a.js", "x=1;Download the React DevTools y")).toEqual(
+    ["a.js contains a React development build"],
+  );
+  expect(bundleViolations("a.js", "react-dom.development.js")).toHaveLength(1);
+  expect(bundleViolations("a.js", "var a=1")).toEqual([]);
 });

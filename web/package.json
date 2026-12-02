@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "clean": "bun scripts/clean.ts",
-    "build": "bun run clean && bun build ./index.html --outdir dist --minify --sourcemap=linked --public-path=/ --entry-naming=[dir]/[name].[ext] --chunk-naming=assets/[name]-[hash].[ext] --asset-naming=assets/[name]-[hash].[ext] && bun scripts/check-dist.ts",
+    "build": "bun run clean && bun build ./index.html --outdir dist --production --minify --sourcemap=linked --public-path=/ --entry-naming=[dir]/[name].[ext] --chunk-naming=assets/[name]-[hash].[ext] --asset-naming=assets/[name]-[hash].[ext] && bun scripts/check-dist.ts",
     "dev": "bun run clean && bun build ./index.html --outdir dist --watch --public-path=/ --chunk-naming=assets/[name]-[hash].[ext] --asset-naming=assets/[name]-[hash].[ext]",
     "test": "bun test",
     "typecheck": "bun check",

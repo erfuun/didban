@@ -13,8 +13,8 @@ function seenText(lastSeen: string, now: number): string {
     : copy.hostCard.lastSeen(ago);
 }
 
-function exactTime(iso: string): string | undefined {
-  return relative(iso, Date.now()) === undefined
+function exactTime(iso: string, now: number): string | undefined {
+  return relative(iso, now) === undefined
     ? undefined
     : new Date(iso).toLocaleString();
 }
@@ -41,7 +41,7 @@ export function HostCard({
         </span>
       </header>
       {dim && (
-        <p className="muted" title={exactTime(host.lastSeen)}>
+        <p className="muted" title={exactTime(host.lastSeen, now)}>
           {seenText(host.lastSeen, now)}
         </p>
       )}

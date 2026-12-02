@@ -17,6 +17,15 @@ export function distViolations(html: string): string[] {
   return out;
 }
 
+const DEV_MARKERS = ["Download the React DevTools", "react-dom.development"];
+
+/** A bundle built without NODE_ENV=production ships React's slow development build. */
+export function bundleViolations(file: string, source: string): string[] {
+  return DEV_MARKERS.some((m) => source.includes(m))
+    ? [`${file} contains a React development build`]
+    : [];
+}
+
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
@@ -38,6 +47,11 @@ if (import.meta.main) {
   const problems = [
     ...distViolations(readFileSync(join(dist, "index.html"), "utf8")),
     ...layoutViolations(walk(dist).map((f) => relative(dist, f))),
+    ...walk(dist)
+      .filter((f) => f.endsWith(".js"))
+      .flatMap((f) =>
+        bundleViolations(relative(dist, f), readFileSync(f, "utf8")),
+      ),
   ];
   if (problems.length > 0) {
     console.error(`dist check failed:\n- ${problems.join("\n- ")}`);
