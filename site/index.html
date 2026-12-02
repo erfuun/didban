@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Didban, monitoring for a handful of servers</title>
+<meta name="description" content="Didban is a small, self-hosted monitoring app. One screen shows what is up, what broke and why, with no query language.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="mast">
+  <div class="container">
+    <nav class="mast__links" aria-label="Page">
+      <a href="#before-after">Why</a>
+      <a href="#screens">Screens</a>
+    </nav>
+    <a class="mast__word" href="#top" aria-label="Didban, top of page">Didban</a>
+    <nav class="mast__links" aria-label="Project">
+      <a href="#needs">Needs</a>
+      <a href="https://github.com/erfuun/didban">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="container">
+      <div class="hero__col">
+        <h1>Know what broke, and why.</h1>
+        <p class="lead">Monitoring for a handful of servers, with no query language.</p>
+        <div class="actions">
+          <a class="btn btn--primary" href="https://github.com/erfuun/didban">View on GitHub</a>
+          <a class="btn" href="https://github.com/erfuun/didban/blob/main/docs/operations/install.md">Install guide</a>
+        </div>
+      </div>
+      <div class="hero__shot" data-slot="hero" data-kind="product" data-alt="The Didban overview: status banner, four summary tiles and the host card.">
+        <img src="./images/overview.png" alt="The Didban overview: status banner, four summary tiles and the host card." width="2880" height="1800">
+      </div>
+    </div>
+  </div>
+
+  <section id="before-after">
+    <div class="container">
+      <div class="head">
+        <h2>A query, or a page.</h2>
+        <p class="lead">The same question, how full is the disk, asked two ways.</p>
+      </div>
+      <div class="pair">
+        <figure style="margin:0">
+          <pre class="code" tabindex="0">100 - (node_filesystem_avail_bytes{mountpoint="/"}
+  / node_filesystem_size_bytes{mountpoint="/"} * 100)</pre>
+          <figcaption>In a query language, once you have built the panel.</figcaption>
+        </figure>
+        <figure style="margin:0">
+          <div class="reading reading--bad">93%<small>Disk on the host agent</small></div>
+          <figcaption>In Didban, on the host page, with no setup.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="screens" class="band">
+    <div class="container stack">
+      <div class="stack__pin">
+        <h2>One screen per question.</h2>
+        <p class="lead">Overview, errors, logs and hosts.</p>
+        <div class="actions"><a class="btn btn--primary" href="https://github.com/erfuun/didban">Get Didban</a></div>
+      </div>
+      <div class="stack__run">
+        <article class="moment">
+          <div class="shot" data-slot="overview" data-kind="product" data-alt="Overview with a green status banner.">
+            <img src="./images/overview.png" alt="Overview with a green status banner." width="2880" height="1800" loading="lazy">
+          </div>
+          <h3>Green or red, at a glance</h3>
+          <p>Every app, service and host in one list, with the background checks behind them.</p>
+        </article>
+        <article class="moment">
+          <div class="panel" data-slot="errors" data-kind="product">
+<span class="who">Sample from the test fixtures</span>
+            <div class="title">KeyError: 'org_unit'</div>
+            <span class="who">apps.cartable.selectors, scope_for</span>
+<pre class="code">File "/app/apps/cartable/views.py", line 42, in inbox
+  unit = request.session["org_unit"]
+File "/app/apps/cartable/selectors.py", line 17, in scope_for
+  return context["org_unit"]
+KeyError: 'org_unit'</pre>
+          </div>
+          <h3>Errors grouped by cause</h3>
+          <p>One bug is one entry, named after the innermost frame of your own code.</p>
+        </article>
+        <article class="moment">
+          <div class="panel" data-slot="logs" data-kind="product">
+            <span class="who">Sample from the test fixtures</span>
+            <div class="lines" role="group" aria-label="Sample log lines">
+              <span class="row--ok">GET /static/app.css HTTP/1.1  200  1024</span>
+              <span class="row--bad">GET /cartable/ HTTP/1.1  502  157</span>
+              <span class="row--bad">connect() failed (111: Connection refused) while connecting to upstream</span>
+            </div>
+          </div>
+          <h3>Logs, live or past</h3>
+          <p>Search any container’s output. Loki keeps the history.</p>
+        </article>
+        <article class="moment">
+          <div class="shot" data-slot="host" data-kind="product" data-alt="Host page with CPU, memory, disk and load charts.">
+            <img src="./images/host.png" alt="Host page with CPU, memory, disk and load charts." width="2880" height="1800" loading="lazy">
+          </div>
+          <h3>Hosts, with history</h3>
+          <p>CPU, memory, disk and load per host and per container, for an hour or thirty days.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="needs">
+    <div class="container">
+      <div class="head">
+        <h2>What it needs.</h2>
+        <p class="lead">It runs beside Grafana and Prometheus. It never replaces them.</p>
+      </div>
+      <table class="table">
+        <tbody>
+          <tr><th scope="row">Agent</th><td class="measured">systemd, Linux amd64 and arm64</td><td>One per host. Reads Docker and /proc, runs your checks.</td></tr>
+          <tr><th scope="row">Hub</th><td class="measured">one container</td><td>Polls agents over mutual TLS and serves the UI.</td></tr>
+          <tr><th scope="row">Logs</th><td class="measured">Loki</td><td>No published port. Only the hub talks to it.</td></tr>
+          <tr><th scope="row">Alerts</th><td class="measured">Telegram, planned</td><td>Not built yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="container close">
+      <div class="close__text">
+        <h2>Try it locally.</h2>
+        <p class="lead">Two commands bring up the hub, an agent and Loki.</p>
+<pre class="code" tabindex="0">go run ./cmd/didban keys init \
+  -out deploy/dev/keys \
+  -hub-ip 127.0.0.1 -agent agent
+docker compose -f deploy/dev/compose.yml \
+  up -d --build</pre>
+        <div class="actions"><a class="btn btn--primary" href="https://github.com/erfuun/didban">View on GitHub</a></div>
+      </div>
+      <div class="shot" data-slot="close" data-kind="product" data-alt="Host page showing the CPU and load charts.">
+        <img src="./images/host.png" alt="Host page showing the CPU and load charts." width="2880" height="1800" loading="lazy">
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="container">
+    <div class="foot__word">Didban<span lang="fa" dir="rtl">دیده‌بان</span></div>
+    <div>
+      <h2>Project</h2>
+      <ul>
+        <li><a href="https://github.com/erfuun/didban">GitHub</a></li>
+        <li><a href="https://github.com/erfuun/didban/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/erfuun/didban/blob/main/CONTRIBUTING.md">Contributing</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Docs</h2>
+      <ul>
+        <li><a href="https://github.com/erfuun/didban/blob/main/docs/operations/install.md">Install</a></li>
+        <li><a href="https://github.com/erfuun/didban/blob/main/docs/development.md">Development</a></li>
+        <li><a href="https://github.com/erfuun/didban/blob/main/README.md">Readme</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
+document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>
+</body>
+</html>

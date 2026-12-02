@@ -5,3 +5,5 @@
 *.db*
 /.superpowers/
 /deploy/dev/.env
+.hallmark/
+site/.hallmark/
