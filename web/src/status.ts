@@ -67,6 +67,11 @@ const SEVERITY: Record<DisplayStatus, number> = {
   down: 3,
 };
 
+/** Orders statuses worst first, for sorting lists that should lead with trouble. */
+export function worstFirst(a: DisplayStatus, b: DisplayStatus): number {
+  return SEVERITY[b] - SEVERITY[a];
+}
+
 /** The worst of several statuses; no services at all cannot be vouched for. */
 export function worstStatus(list: DisplayStatus[]): DisplayStatus {
   let worst: DisplayStatus | undefined;

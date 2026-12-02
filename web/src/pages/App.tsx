@@ -3,7 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { Badge, Table } from "@sakaniui/react";
 import { appQuery } from "../api/queries";
 import { CrumbLink, PageHeader } from "../components/PageHeader";
-import { CheckList } from "../components/CheckList";
+import { CheckList, CheckReasons } from "../components/CheckList";
 import { Panel } from "../components/Panel";
 import { ErrorList } from "../components/ErrorList";
 import { PageState } from "../components/PageState";
@@ -59,6 +59,7 @@ export function AppPage() {
       <PageState query={q} />
       {app && rows && q.data && (
         <>
+          <CheckReasons checks={app.checks} ctx={ctx} />
           <Panel title={copy.appPage.services} flush>
             {rows.length === 0 ? (
               <p className="muted pad">{copy.appPage.noServices}</p>

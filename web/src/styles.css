@@ -1041,3 +1041,52 @@ body {
   background: var(--surface-2);
   border-radius: 6px;
 }
+.result-row {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid transparent;
+}
+.result-row.is-down {
+  border-inline-start-color: var(--down);
+  background: linear-gradient(90deg, var(--color-danger-bg), transparent 60%);
+}
+.result-row.is-warn {
+  border-inline-start-color: var(--warn);
+}
+.result-row.is-unknown {
+  border-inline-start-color: var(--muted);
+}
+.result-row:first-child,
+.result-row:last-child {
+  padding-block: 0.7rem;
+}
+.metric-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0;
+}
+.metric-chip {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.ok-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.ok-summary .sdot {
+  width: 0.6rem;
+  height: 0.6rem;
+}
+.ok-summary:hover {
+  color: var(--text);
+}
+.check-reasons {
+  margin: -0.25rem 0 1rem;
+  color: var(--muted);
+}

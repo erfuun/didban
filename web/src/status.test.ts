@@ -7,6 +7,7 @@ import {
   displayStatus,
   problemsFor,
   statusLabel,
+  worstFirst,
   worstStatus,
 } from "./status";
 import type { AppView } from "./api/types";
@@ -212,4 +213,9 @@ test("problemsFor does not list checks of a silent host; the host is listed", ()
   const p = problemsFor(apps, [host({ stale: true })], false);
   expect(p.checks).toEqual([]);
   expect(p.hosts.length).toBe(1);
+});
+
+test("worstFirst puts trouble before health", () => {
+  const list: ("ok" | "warn" | "down" | "unknown")[] = ["ok", "down", "unknown", "warn"];
+  expect([...list].sort(worstFirst)).toEqual(["down", "unknown", "warn", "ok"]);
 });

@@ -127,6 +127,17 @@ export const copy = {
       unknown: "Unknown (host unreachable)",
     },
     stale: "no recent result",
+    allOk: (n: number) => (n === 1 ? "1 check OK" : `All ${n} checks OK`),
+    moreOk: (n: number) => `+${n} OK`,
+    noneShort: "No checks",
+    because: (labels: string) => `Needs attention: ${labels}`,
+    metrics: {
+      cert_days: (n: number) => `Certificate ${n} d`,
+      latency_ms: (n: number) => `${n} ms`,
+      messages: (n: number) => `${n} waiting`,
+      queues: (n: number) => (n === 1 ? "1 queue" : `${n} queues`),
+      units: (n: number) => (n === 1 ? "1 unit" : `${n} units`),
+    } as Record<string, (n: number) => string>,
     details: "Details",
     dotTitle: (label: string, status: string, summary: string) =>
       summary ? `${label}: ${status}. ${summary}` : `${label}: ${status}`,
