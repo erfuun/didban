@@ -89,7 +89,8 @@ behave differently from what the spec suggests:
   for a single-operator tool.
 - **Lines over 16 KiB.** Docker's json-file driver splits a message over
   16 KiB into partial entries, and the agent does not rejoin them. A longer
-  line can therefore arrive split into several log lines. The agent also cuts
+  line may therefore arrive split into several log lines, or as one line
+  with Docker's timestamps inside the text. The agent also cuts
   any line at 64 KiB and appends ` … [truncated]`.
 - **Log fixtures.** The parsers and error grouping are tested against
   fixtures in `testdata/logs/` that were derived from the documented log
