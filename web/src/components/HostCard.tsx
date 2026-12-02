@@ -14,7 +14,9 @@ const LEVEL_BADGE = {
 
 function Meter({ label, value }: { label: string; value: number }) {
   return (
-    <div className="meter">
+    <div
+      className={`meter ${value >= 90 ? "meter-hot" : value >= 80 ? "meter-warm" : ""}`}
+    >
       <div className="meter-row">
         <span className="muted">{label}</span>
         <strong>{percent(value)}</strong>

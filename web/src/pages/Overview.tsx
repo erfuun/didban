@@ -94,6 +94,13 @@ const APP_BADGE = {
   unknown: "neutral",
 } as const;
 
+/** The badge under a KPI: how many are not fine, or an all-clear. */
+function delta(bad: number, text: (n: number) => string) {
+  return bad > 0
+    ? { delta: text(bad), trend: "down" as const }
+    : { delta: copy.dashboard.kpi.allGood, trend: "up" as const };
+}
+
 export function Overview() {
   const q = useQuery(overviewQuery);
   const ctx = useHostContext();
@@ -142,21 +149,21 @@ export function Overview() {
               icon={IconApps}
               title={k.apps}
               value={`${stats.apps.ok}/${stats.apps.total}`}
-              description={k.ofTotal(stats.apps.ok, stats.apps.total)}
+              {...delta(stats.apps.total - stats.apps.ok, k.appsDown)}
             />
             <StatCard
               variant="icon"
               icon={IconBoxMultiple}
               title={k.services}
               value={`${stats.services.ok}/${stats.services.total}`}
-              description={k.ofTotal(stats.services.ok, stats.services.total)}
+              {...delta(stats.services.total - stats.services.ok, k.servicesDown)}
             />
             <StatCard
               variant="icon"
               icon={IconActivity}
               title={k.hosts}
               value={`${stats.hosts.ok}/${stats.hosts.total}`}
-              description={k.ofTotal(stats.hosts.ok, stats.hosts.total)}
+              {...delta(stats.hosts.total - stats.hosts.ok, k.hostsDown)}
             />
             <StatCard
               variant="icon"
@@ -176,7 +183,7 @@ export function Overview() {
                 columns={[
                   {
                     key: "label",
-                    header: copy.appPage.columns.service,
+                    header: copy.overview.columnApp,
                     render: (a) => (
                       <Link
                         to="/apps/$project"

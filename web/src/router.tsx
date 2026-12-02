@@ -1,10 +1,10 @@
 import {
-  Link,
   Outlet,
   createRootRoute,
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import { EmptyState } from "@sakaniui/react";
 import { getMe } from "./api/client";
 import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
@@ -26,19 +26,21 @@ import { ServicePage } from "./pages/Service";
 
 function NotFound() {
   return (
-    <section>
-      <h1>{copy.notFound.title}</h1>
-      <p className="muted">{copy.notFound.body}</p>
-      <Link to="/">{copy.notFound.back}</Link>
-    </section>
+    <EmptyState
+      type="no-results"
+      title={copy.notFound.title}
+      description={copy.notFound.body}
+      actionLabel={copy.notFound.back}
+      onAction={() => void router.navigate({ to: "/" })}
+    />
   );
 }
 
 function RouteError({ error }: { error: unknown }) {
   return (
-    <section role="alert">
-      <p className="form-error">{describeError(error)}</p>
-    </section>
+    <div role="alert">
+      <EmptyState type="error" description={describeError(error)} />
+    </div>
   );
 }
 

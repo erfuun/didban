@@ -133,6 +133,7 @@ export function HostPage() {
       <PageHeader
         crumbs={<CrumbLink to="/">{m.back}</CrumbLink>}
         title={<bdi className="mono">{host}</bdi>}
+        docTitle={host}
         status={
           level && (
             <Badge variant={pending ? "neutral" : LEVEL_BADGE[level]}>

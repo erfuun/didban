@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Badge,
   IconButton,
@@ -80,13 +80,13 @@ function SystemStatus() {
   const p = problemsFor(q.data.apps, q.data.hosts, old);
   const issues = p.apps.length + p.hosts.length;
   return (
-    <span role="status" aria-label={copy.hosts.groupLabel}>
+    <Link to="/" role="status" aria-label={copy.hosts.groupLabel}>
       {issues === 0 ? (
         <Badge variant="success">{copy.dashboard.systemOk}</Badge>
       ) : (
         <Badge variant="danger">{copy.dashboard.systemIssues(issues)}</Badge>
       )}
-    </span>
+    </Link>
   );
 }
 
@@ -94,10 +94,13 @@ const COLLAPSE_KEY = "didban-sidebar";
 
 function initialCollapsed(): boolean {
   try {
-    return localStorage.getItem(COLLAPSE_KEY) === "1";
+    const stored = localStorage.getItem(COLLAPSE_KEY);
+    if (stored !== null) return stored === "1";
   } catch {
-    return false;
+    // Fall through to the screen-size default.
   }
+  // Narrow screens start as an icon rail so the content keeps the room.
+  return globalThis.matchMedia?.("(max-width: 760px)").matches ?? false;
 }
 
 /** How fresh the data on screen is: a pulsing dot and the age of the last overview poll. */

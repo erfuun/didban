@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
+import { copy } from "../copy";
 
 /** Breadcrumb trail, title with an optional status, and a slot for page actions. */
 export function PageHeader({
@@ -8,13 +9,20 @@ export function PageHeader({
   status,
   subtitle,
   actions,
+  docTitle,
 }: {
   crumbs?: ReactNode;
   title: ReactNode;
   status?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
+  /** The tab title when `title` is not plain text. */
+  docTitle?: string;
 }) {
+  const tab = typeof title === "string" ? title : docTitle;
+  useEffect(() => {
+    if (tab) document.title = copy.dashboard.pageTitle(tab);
+  }, [tab]);
   return (
     <header className="page-head">
       {crumbs && <div className="crumbs">{crumbs}</div>}

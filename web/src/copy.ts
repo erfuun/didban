@@ -65,6 +65,7 @@ export const copy = {
     noErrors: "No errors in the last 24 hours.",
     revisionUnknown: "unknown",
     servicesLabel: "Services",
+    columnApp: "App",
   },
   dashboard: {
     monitor: "Monitor",
@@ -77,6 +78,10 @@ export const copy = {
       hosts: "Hosts reporting",
       cpu: "Average CPU",
       ofTotal: (n: number, total: number) => `${n} of ${total}`,
+      allGood: "All healthy",
+      appsDown: (n: number) => `${n} down`,
+      servicesDown: (n: number) => `${n} not running`,
+      hostsDown: (n: number) => `${n} not reporting`,
     },
     units: {
       percent: "Percent",
@@ -92,6 +97,7 @@ export const copy = {
     charts: "Resource usage",
     containers: "Containers",
     signedIn: "Signed in",
+    pageTitle: (t: string) => `${t} · Didban`,
     updated: (ago: string) => `Updated ${ago}`,
     expand: "Expand sidebar",
     hero: {

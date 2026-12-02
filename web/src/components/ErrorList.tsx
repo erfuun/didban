@@ -1,4 +1,5 @@
-import { Badge } from "@sakaniui/react";
+import { Badge, EmptyState } from "@sakaniui/react";
+import { IconCircleCheck } from "@sakaniui/react/icons";
 import { Link } from "@tanstack/react-router";
 import type { ErrorView } from "../api/types";
 import { copy } from "../copy";
@@ -22,7 +23,15 @@ export function ErrorList({
   empty: string;
   now: number;
 }) {
-  if (errors.length === 0) return <p className="muted pad">{empty}</p>;
+  if (errors.length === 0)
+    return (
+      <EmptyState
+        type="no-data"
+        icon={<IconCircleCheck size={18} />}
+        title={empty}
+        description=""
+      />
+    );
   return (
     <ul className="error-list">
       {errors.map((e) => {

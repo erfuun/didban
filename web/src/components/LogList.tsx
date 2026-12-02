@@ -25,6 +25,7 @@ export const LogRow = memo(function LogRow({
   const extra = extraLines(event.text);
   const cls = ["log-row"];
   if (isErrorLevel(event.level)) cls.push("log-error");
+  if (event.level.toLowerCase().startsWith("warn")) cls.push("log-warn");
   if (anchor) cls.push("log-anchor");
   return (
     <div className={cls.join(" ")} aria-current={anchor ? "true" : undefined}>

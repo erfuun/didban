@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Alert, Button, Input } from "@sakaniui/react";
 import { Logo } from "../components/Logo";
 import { api, nextFromSearch } from "../api/client";
@@ -10,6 +10,9 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    document.title = copy.dashboard.pageTitle(copy.login.title);
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

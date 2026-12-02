@@ -67,6 +67,7 @@ export function ServicePage() {
           </Link>
         }
         title={<bdi className="mono">{service}</bdi>}
+        docTitle={service}
         status={
           s && (
             <Badge

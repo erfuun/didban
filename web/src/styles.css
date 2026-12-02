@@ -107,18 +107,6 @@ body {
 .host-link {
   text-decoration: none;
 }
-/* Narrow screens: the sidebar becomes a strip above the content. */
-@media (max-width: 760px) {
-  .shell {
-    grid-template-columns: 1fr;
-  }
-  .side {
-    position: static;
-    height: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-}
 .page:focus {
   outline: none;
 }
@@ -953,4 +941,61 @@ a:hover {
   display: grid;
   place-items: center;
   padding: 0.75rem 0;
+}
+
+/* ---- Details ---- */
+body {
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: color-mix(in srgb, var(--brand) 28%, transparent);
+}
+.meter-warm {
+  --color-accent-default: var(--warn);
+}
+.meter-hot {
+  --color-accent-default: var(--down);
+}
+.host-card {
+  position: relative;
+  transition:
+    border-color 120ms,
+    box-shadow 120ms;
+}
+.host-card:hover {
+  border-color: var(--border);
+  box-shadow: 0 2px 8px rgb(16 15 12 / 0.08);
+}
+/* The name is the link; stretching it makes the whole card clickable. */
+.host-card-head a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.panel tbody tr:hover {
+  background: var(--surface-2);
+}
+.log-row .log-level {
+  text-transform: capitalize;
+}
+.log-row.log-warn .log-level {
+  color: var(--warn);
+  font-weight: 600;
+}
+.topbar a:hover {
+  color: inherit;
+}
+.empty-wrap {
+  padding: 1.5rem;
+}
+@media (max-width: 760px) {
+  .kpis {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+  .hero {
+    padding: 0.9rem 1rem;
+  }
 }
