@@ -3,8 +3,10 @@ package api
 import (
 	"time"
 
+	"didban/internal/hub/alert"
 	"didban/internal/hub/collect"
 	"didban/internal/hub/loki"
+	"didban/internal/hub/settings"
 	"didban/internal/hub/store"
 )
 
@@ -327,4 +329,65 @@ func containerPointViews(ps []store.ContainerPoint) []ContainerPoint {
 		out = append(out, ContainerPoint{Time: p.Time, CPUPercent: p.CPUPercent, MemBytes: p.MemBytes, RestartCount: p.RestartCount})
 	}
 	return out
+}
+
+// FiringView is an alert that is firing now.
+type FiringView struct {
+	Key        string    `json:"key"`
+	Rule       string    `json:"rule"`
+	RuleLabel  string    `json:"ruleLabel"`
+	Title      string    `json:"title"`
+	Link       string    `json:"link"`
+	Severity   string    `json:"severity"`
+	Since      time.Time `json:"since"`
+	NotifiedAt time.Time `json:"notifiedAt"`
+	Muted      bool      `json:"muted"`
+}
+
+// HistoryView is one row of the alert history.
+type HistoryView struct {
+	ID         int64     `json:"id"`
+	Rule       string    `json:"rule"`
+	RuleLabel  string    `json:"ruleLabel"`
+	Title      string    `json:"title"`
+	Link       string    `json:"link"`
+	Severity   string    `json:"severity"`
+	Event      bool      `json:"event"`
+	FiredAt    time.Time `json:"firedAt"`
+	ResolvedAt time.Time `json:"resolvedAt"`
+}
+
+// RuleView is a rule with whether it is muted.
+type RuleView struct {
+	ID         string    `json:"id"`
+	Label      string    `json:"label"`
+	Muted      bool      `json:"muted"`
+	MutedUntil time.Time `json:"mutedUntil"`
+}
+
+// MuteView is a mute that is in force.
+type MuteView struct {
+	Kind          string    `json:"kind"`
+	Target        string    `json:"target"`
+	Until         time.Time `json:"until"`
+	UntilResolved bool      `json:"untilResolved"`
+}
+
+// AlertsResult answers GET /api/alerts. Delivery says whether messages go out:
+// "on", "off" (alerts are switched off) or "unset" (no bot token or chat yet).
+type AlertsResult struct {
+	Firing   []FiringView  `json:"firing"`
+	History  []HistoryView `json:"history"`
+	Rules    []RuleView    `json:"rules"`
+	Mutes    []MuteView    `json:"mutes"`
+	Delivery string        `json:"delivery"`
+}
+
+// SettingsResult answers GET /api/settings.
+type SettingsResult struct {
+	Telegram   settings.Telegram `json:"telegram"`
+	Thresholds alert.Thresholds  `json:"thresholds"`
+	Defaults   alert.Thresholds  `json:"defaults"`
+	// LinksEnabled says messages carry links, which needs public_url in the hub config.
+	LinksEnabled bool `json:"linksEnabled"`
 }

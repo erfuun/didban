@@ -209,6 +209,14 @@ func TestAllAPIRoutesRequireAuth(t *testing.T) {
 		{"GET", "/api/errors"},
 		{"GET", "/api/errors/1"},
 		{"POST", "/api/errors/1/status"},
+		{"GET", "/api/alerts"},
+		{"POST", "/api/alerts/mute"},
+		{"POST", "/api/alerts/unmute"},
+		{"GET", "/api/settings"},
+		{"PUT", "/api/settings/telegram"},
+		{"POST", "/api/settings/telegram/test"},
+		{"PUT", "/api/settings/thresholds"},
+		{"POST", "/api/settings/password"},
 	} {
 		resp := e.do(rt.method, rt.path, "", noAuth)
 		if got := decode[apiError](t, resp, http.StatusUnauthorized); got.Error != "unauthenticated" {

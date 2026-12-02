@@ -30,6 +30,8 @@ const (
 // SessionStore is the subset of store.Store the auth layer needs.
 type SessionStore interface {
 	AdminPasswordHash(ctx context.Context) (string, error)
+	// SetAdminPassword stores a new hash and revokes every session.
+	SetAdminPassword(ctx context.Context, hash string) error
 	CreateSession(ctx context.Context, tokenHash []byte, csrf string, now time.Time) error
 	TouchSession(ctx context.Context, tokenHash []byte, now time.Time, idle time.Duration) (store.Session, error)
 	DeleteSession(ctx context.Context, tokenHash []byte) error
@@ -307,4 +309,77 @@ func (l *Limiter) size() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return len(l.failures)
+}
+
+type changePasswordBody struct {
+	Current string `json:"current"`
+	New     string `json:"new"`
+}
+
+// ChangePassword handles POST /api/settings/password for a logged-in admin.
+// The current password must be given again: a stolen session alone cannot
+// take the account. Guesses share the login limiter, with a key of their own
+// so a lockout here does not lock the login page, and the new password
+// revokes every session, this one included.
+func (m *Manager) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
+		return
+	}
+	var body changePasswordBody
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	key := "password:" + clientKey(r)
+	if ok, retry := m.Limiter.Reserve(key); !ok {
+		secs := max(1, int(math.Ceil(retry.Seconds())))
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
+	hash, err := m.Store.AdminPasswordHash(r.Context())
+	if err != nil {
+		log.Printf("auth: load admin hash: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	select {
+	case verifySlots <- struct{}{}:
+	case <-r.Context().Done():
+		return
+	}
+	ok, verr := VerifyPassword(body.Current, hash)
+	<-verifySlots
+	if verr != nil {
+		log.Printf("auth: stored admin hash unusable: %v", verr)
+	}
+	if verr != nil || !ok {
+		writeError(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
+	if body.New == body.Current {
+		writeError(w, http.StatusBadRequest, "password_unchanged")
+		return
+	}
+	newHash, err := HashPassword(body.New)
+	if errors.Is(err, ErrPasswordTooShort) {
+		writeError(w, http.StatusBadRequest, "password_too_short")
+		return
+	}
+	if err != nil {
+		log.Printf("auth: hash password: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	if err := m.Store.SetAdminPassword(r.Context(), newHash); err != nil {
+		log.Printf("auth: set admin password: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	m.Limiter.Clear(key)
+	expireCookie(w)
+	w.WriteHeader(http.StatusNoContent)
 }

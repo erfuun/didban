@@ -159,6 +159,7 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 		Handler: api.New(api.Config{
 			Store: st, Hosts: state, Logs: querier, Live: fanout,
 			Auth: api.NewAuthManager(st, time.Now), Apps: cfg.Apps,
+			Alerts: alerts.engine, Settings: alerts.settings, PublicURL: cfg.PublicURL,
 			UI: ui, Now: time.Now, Log: log,
 		}),
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{webCert}},

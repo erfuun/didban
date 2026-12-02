@@ -4,8 +4,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"path"
 	"strconv"
@@ -13,11 +16,14 @@ import (
 	"time"
 
 	"didban/internal/config"
+	"didban/internal/hub/alert"
 	"didban/internal/hub/auth"
 	"didban/internal/hub/collect"
 	"didban/internal/hub/live"
 	"didban/internal/hub/loki"
+	"didban/internal/hub/settings"
 	"didban/internal/hub/store"
+	"didban/internal/hub/telegram"
 )
 
 const (
@@ -40,6 +46,25 @@ type Store interface {
 	HostSeries(ctx context.Context, host string, from, to time.Time) ([]store.HostPoint, error)
 	ContainerSeries(ctx context.Context, host, container string, from, to time.Time) ([]store.ContainerPoint, error)
 	Outages(ctx context.Context, host string, from, to time.Time) ([]store.Outage, error)
+	ListAlertRecords(ctx context.Context, limit int) ([]store.AlertRecord, error)
+	ListMutes(ctx context.Context, now time.Time) ([]store.Mute, error)
+	SaveMute(ctx context.Context, m store.Mute) error
+	DeleteMute(ctx context.Context, kind store.MuteKind, target string) error
+}
+
+// AlertSource lists the alerts that are firing; *alert.Engine is one.
+type AlertSource interface {
+	Snapshot(ctx context.Context) []alert.Firing
+}
+
+// SettingsService reads and writes what the Settings page edits;
+// *settings.Service is one. Nothing it returns contains a secret.
+type SettingsService interface {
+	Telegram(ctx context.Context) (settings.Telegram, error)
+	SaveTelegram(ctx context.Context, up settings.TelegramUpdate) error
+	Test(ctx context.Context) telegram.TestResult
+	Thresholds(ctx context.Context) alert.Thresholds
+	SaveThresholds(ctx context.Context, th alert.Thresholds) error
 }
 
 // HostLister returns the live state of every host; *collect.State is one.
@@ -57,12 +82,18 @@ type Config struct {
 	Store Store
 	Hosts HostLister
 	Logs  LogQuerier
-	Live  *live.Fanout[collect.LogEvent]
-	Auth  *auth.Manager
-	Apps  []config.AppLabel // display order and labels of known projects
-	UI    fs.FS             // the built web UI, rooted at its index.html
-	Now   func() time.Time
-	Log   *slog.Logger
+	// Alerts and Settings serve the Alerts and Settings pages.
+	Alerts   AlertSource
+	Settings SettingsService
+	// PublicURL is the hub config's public_url; the Settings page says whether
+	// messages carry links.
+	PublicURL string
+	Live      *live.Fanout[collect.LogEvent]
+	Auth      *auth.Manager
+	Apps      []config.AppLabel // display order and labels of known projects
+	UI        fs.FS             // the built web UI, rooted at its index.html
+	Now       func() time.Time
+	Log       *slog.Logger
 
 	PingEvery time.Duration // SSE keep-alive interval; default 15s
 }
@@ -116,6 +147,14 @@ func New(c Config) http.Handler {
 	protected("GET /api/errors", s.errorList)
 	protected("GET /api/errors/{id}", s.errorDetail)
 	protected("POST /api/errors/{id}/status", s.errorStatus)
+	protected("GET /api/alerts", s.alertsList)
+	protected("POST /api/alerts/mute", s.muteSet)
+	protected("POST /api/alerts/unmute", s.muteClear)
+	protected("GET /api/settings", s.settingsGet)
+	protected("PUT /api/settings/telegram", s.telegramPut)
+	protected("POST /api/settings/telegram/test", s.telegramTest)
+	protected("PUT /api/settings/thresholds", s.thresholdsPut)
+	protected("POST /api/settings/password", c.Auth.ChangePassword)
 
 	apiH, ui := apiDispatch(api), newStatic(c.UI)
 	return auth.SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +233,32 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]string{"error": code})
+}
+
+func isInvalid(err error) bool { return errors.Is(err, settings.ErrInvalid) }
+
+// writeInvalid answers a rejected setting with a message the page can show.
+func writeInvalid(w http.ResponseWriter, err error) {
+	msg := strings.TrimPrefix(err.Error(), settings.ErrInvalid.Error()+": ")
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": msg})
+}
+
+// readJSON decodes a small JSON request body into v, strictly. It answers the
+// error itself and reports false when the request is unusable.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	// A second Decode must hit EOF: dec.More alone accepts a stray "}" or "]".
+	var extra json.RawMessage
+	if err := dec.Decode(v); err != nil || dec.Decode(&extra) != io.EOF {
+		writeError(w, http.StatusBadRequest, "bad_request")
+		return false
+	}
+	return true
 }
 
 // internalError logs err without request contents and answers a generic 500.
