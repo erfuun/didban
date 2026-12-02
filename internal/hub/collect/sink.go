@@ -46,6 +46,9 @@ type Sink struct {
 	Live   *live.Fanout[LogEvent]
 	Opt    errgroup.Options
 	Log    *slog.Logger
+	// OnError, when set, is called after an error occurrence was recorded in
+	// its group, with what that did to the group's lifecycle.
+	OnError func(g store.ErrorGroup, change store.Change, st agentapi.Stream, at time.Time)
 }
 
 func (s *Sink) logger() *slog.Logger {
@@ -64,13 +67,15 @@ func (s *Sink) Handle(ctx context.Context, host string, st agentapi.Stream, ev l
 	// Containers outside compose have no project or service, which an error
 	// group requires; their events still reach Loki and the live view.
 	if isErr && st.Project != "" && st.Service != "" {
-		_, _, err := s.Errors.RecordError(ctx, store.Occurrence{
+		g, change, err := s.Errors.RecordError(ctx, store.Occurrence{
 			Key: fp.Key, Title: fp.Title, Project: st.Project, Service: st.Service,
 			Host: host, Container: st.Container, Time: ev.Time,
 		})
 		if err != nil {
 			// Never log the event text: it can carry request data.
 			s.logger().Error("record error group", "host", host, "stream", st.ID, "err", err)
+		} else if s.OnError != nil {
+			s.OnError(g, change, st, ev.Time)
 		}
 	}
 

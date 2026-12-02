@@ -11,6 +11,9 @@
     "cert": "/etc/didban/hub-client.crt",
     "key": "/etc/didban/hub-client.key"
   },
+  "public_url": "https://192.168.51.33:8443",
+  "timezone": "Asia/Tehran",
+  "heartbeat_at": "08:00",
   "agents": [
     { "name": "risweb", "address": "unix:/run/didban/agent.sock" }
   ],

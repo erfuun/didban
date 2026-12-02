@@ -217,3 +217,47 @@ func TestSinkTreatsAMissingSourceAsDocker(t *testing.T) {
 		t.Error("an agent that predates sources is a Docker agent")
 	}
 }
+
+type changeRecorder struct {
+	fakeRecorder
+	group  store.ErrorGroup
+	change store.Change
+}
+
+func (c *changeRecorder) RecordError(ctx context.Context, o store.Occurrence) (store.ErrorGroup, store.Change, error) {
+	_, _, err := c.fakeRecorder.RecordError(ctx, o)
+	return c.group, c.change, err
+}
+
+func TestSinkReportsErrorOccurrencesToTheHook(t *testing.T) {
+	fx := newSinkFixture(t, true, nil)
+	rec := &changeRecorder{group: store.ErrorGroup{ID: 12, Title: "KeyError"}, change: store.ChangeNew}
+	fx.sink.Errors = rec
+	type call struct {
+		g      store.ErrorGroup
+		change store.Change
+		st     agentapi.Stream
+		at     time.Time
+	}
+	var calls []call
+	fx.sink.OnError = func(g store.ErrorGroup, c store.Change, st agentapi.Stream, at time.Time) {
+		calls = append(calls, call{g, c, st, at})
+	}
+	ev := errorEvent()
+	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	if len(calls) != 1 || calls[0].g.ID != 12 || calls[0].change != store.ChangeNew || calls[0].st.Service != "web" || !calls[0].at.Equal(ev.Time) {
+		t.Fatalf("calls = %+v", calls)
+	}
+
+	// Not for a line that is not an error, nor when the group could not be recorded.
+	fx.sink.Handle(t.Context(), "risweb", sinkStream, logs.Event{Time: time.Now(), Lines: []string{"2026-11-27 09:00:00,000 INFO app ready"}, Level: logs.Info, Format: logs.FormatDjango})
+	fx.sink.Errors = &changeRecorder{fakeRecorder: fakeRecorder{err: errors.New("db busy")}}
+	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	if len(calls) != 1 {
+		t.Errorf("the hook ran %d times, want 1", len(calls))
+	}
+	// A sink without a hook works as before.
+	fx.sink.OnError = nil
+	fx.sink.Errors = rec
+	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+}

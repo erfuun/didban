@@ -230,3 +230,34 @@ func TestLoadAgentChecksPostgresNeedsBlock(t *testing.T) {
 		t.Errorf("a = %+v, err = %v", a.Checks, err)
 	}
 }
+
+func TestLoadHubAlertSettings(t *testing.T) {
+	h, err := LoadHub(writeFile(t, hubJSON("")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.PublicURL != "" || h.Timezone != "UTC" || h.HeartbeatAt != "08:00" || h.HeartbeatOffset() != 8*time.Hour || h.Location() != time.UTC {
+		t.Errorf("defaults = %+v", h)
+	}
+	body := strings.Replace(hubJSON(""), `"agents": []`, `"public_url": "https://192.168.51.33:8443/", "timezone": "Asia/Tehran", "heartbeat_at": "07:45", "agents": []`, 1)
+	h, err = LoadHub(writeFile(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.HeartbeatOffset() != 7*time.Hour+45*time.Minute || h.Location().String() != "Asia/Tehran" {
+		t.Errorf("hub = %+v", h)
+	}
+	for field, bad := range map[string]string{
+		"public_url":   `"public_url": "http://192.168.51.33:8443"`,
+		"public_url2":  `"public_url": "https://x/ui"`,
+		"public_url3":  `"public_url": "https://user:pw@x"`,
+		"timezone":     `"timezone": "Mars/Base"`,
+		"heartbeat_at": `"heartbeat_at": "8:00"`,
+		"heartbeat2":   `"heartbeat_at": "24:00"`,
+	} {
+		body := strings.Replace(hubJSON(""), `"agents": []`, bad+`, "agents": []`, 1)
+		if _, err := LoadHub(writeFile(t, body)); err == nil {
+			t.Errorf("%s: %s accepted", field, bad)
+		}
+	}
+}
