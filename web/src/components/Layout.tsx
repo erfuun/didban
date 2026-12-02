@@ -1,34 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  Outlet,
-  useNavigate,
-  useRouterState,
-} from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Badge,
-  Button,
   IconButton,
   Sidebar,
+  SidebarFooter,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarItem,
 } from "@sakaniui/react";
 import {
   IconBug,
   IconLayoutDashboard,
-  IconLogout,
   IconMoon,
+  IconServer,
   IconSun,
   IconTerminal2,
 } from "@sakaniui/react/icons";
 import { useEffect, useState } from "react";
 import { useNow } from "../hooks";
-import { api, clearMe } from "../api/client";
+import { api, clearMe, getMe } from "../api/client";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
+import { dataIsOld, hostLevel } from "../hostStatus";
 import { DEFAULT_LOGS_SEARCH } from "../logsSearch";
-import { dataIsOld, hostLevel, hostLevelText } from "../hostStatus";
 import { queryClient } from "../queryClient";
+import { problemsFor } from "../status";
 import { type Theme, applyTheme, initialTheme, saveTheme } from "../theme";
 
 function isTyping(el: EventTarget | null): boolean {
@@ -62,83 +59,44 @@ function useSearchShortcut() {
   }, []);
 }
 
-const LEVEL_BADGE = {
-  ok: "success",
-  stale: "warning",
-  down: "danger",
-} as const;
-
-function HostIndicator() {
+/** One badge for the whole system, from the same overview poll the pages use. */
+function SystemStatus() {
   const q = useQuery(overviewQuery);
   const now = useNow(5000);
   // A failed refresh keeps the last data around; it must not be shown as healthy.
-  if (q.isError) {
+  if (q.isError)
     return (
-      <div className="hosts" role="status" aria-label={copy.hosts.groupLabel}>
-        <span title={copy.hosts.hubUnreachableHint}>
-          <Badge variant="danger">{copy.hosts.hubUnreachable}</Badge>
-        </span>
-      </div>
+      <span title={copy.hosts.hubUnreachableHint}>
+        <Badge variant="danger" emphasis="solid">
+          {copy.hosts.hubUnreachable}
+        </Badge>
+      </span>
     );
-  }
-  if (!q.data) {
-    return (
-      <div className="hosts" role="status" aria-label={copy.hosts.groupLabel}>
-        <span className="muted">{copy.hosts.loading}</span>
-      </div>
-    );
-  }
+  if (!q.data) return <span className="muted">{copy.hosts.loading}</span>;
   const old = dataIsOld(q.dataUpdatedAt, now);
-  const hosts = q.data.hosts;
-  const first = hosts[0];
-  const notOk = hosts.filter((h) => hostLevel(h, old) !== "ok").length;
+  const p = problemsFor(q.data.apps, q.data.hosts, old);
+  const issues = p.apps.length + p.hosts.length;
   return (
-    <div
-      className="hosts"
-      role="status"
-      aria-label={copy.hosts.groupLabel}
-      title={notOk === 0 ? copy.hosts.allOk : copy.hosts.someNotOk(notOk)}
-    >
-      {first ? (
-        <Link
-          to="/hosts/$host"
-          params={{ host: first.name }}
-          className="hosts-label"
-        >
-          {copy.nav.hosts}
-        </Link>
+    <span role="status" aria-label={copy.hosts.groupLabel}>
+      {issues === 0 ? (
+        <Badge variant="success">{copy.dashboard.systemOk}</Badge>
       ) : (
-        <span className="hosts-label">{copy.nav.hosts}</span>
+        <Badge variant="danger">{copy.dashboard.systemIssues(issues)}</Badge>
       )}
-      {hosts.length === 0 && <span className="muted">{copy.hosts.none}</span>}
-      {hosts.map((h) => {
-        const level = hostLevel(h, old);
-        return (
-          <Link
-            key={h.name}
-            to="/hosts/$host"
-            params={{ host: h.name }}
-            className="host-link"
-          >
-            <Badge variant={LEVEL_BADGE[level]}>
-              <bdi className="mono">{h.name}</bdi>
-              {level !== "ok" && <> · {hostLevelText(level)}</>}
-              {level === "ok" && (
-                <span className="sr-only"> {hostLevelText("ok")}</span>
-              )}
-            </Badge>
-          </Link>
-        );
-      })}
-    </div>
+    </span>
   );
 }
+
 
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   useSearchShortcut();
   const navigate = useNavigate();
   const path = useRouterState({ select: (r) => r.location.pathname });
+  const overview = useQuery(overviewQuery);
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe });
+  const now = useNow(5000);
+  const old = dataIsOld(overview.dataUpdatedAt, now);
 
   const toggleTheme = () => {
     const next: Theme = theme === "dark" ? "light" : "dark";
@@ -158,16 +116,16 @@ export function Layout() {
     globalThis.location.assign("/login");
   };
 
-  const onOverview =
-    path === "/" || path.startsWith("/apps") || path.startsWith("/hosts");
+  const onOverview = path === "/" || path.startsWith("/apps");
   return (
     <div className="shell">
       <a className="skip" href="#main">
         {copy.layout.skipToContent}
       </a>
-      <aside className="side">
+      <aside className="side" aria-label={copy.nav.label}>
         <Sidebar>
           <SidebarHeader type="brand" title={copy.appName} />
+          <SidebarGroupLabel>{copy.dashboard.monitor}</SidebarGroupLabel>
           {/* Buttons that navigate through the router: a plain href would reload the page. */}
           <SidebarItem
             icon={IconLayoutDashboard}
@@ -189,11 +147,36 @@ export function Layout() {
             active={path.startsWith("/errors")}
             onClick={() => void navigate({ to: "/errors" })}
           />
+          {overview.data && overview.data.hosts.length > 0 && (
+            <>
+              <SidebarGroupLabel>{copy.dashboard.hostsGroup}</SidebarGroupLabel>
+              {overview.data.hosts.map((h) => (
+                <SidebarItem
+                  key={h.name}
+                  icon={IconServer}
+                  label={h.name}
+                  active={path === `/hosts/${encodeURIComponent(h.name)}`}
+                  badge={hostLevel(h, old) === "ok" ? undefined : "!"}
+                  onClick={() =>
+                    void navigate({
+                      to: "/hosts/$host",
+                      params: { host: h.name },
+                    })
+                  }
+                />
+              ))}
+            </>
+          )}
         </Sidebar>
+        <SidebarFooter
+          type="actions"
+          title={me.data?.username}
+          onSignOut={signOut}
+        />
       </aside>
       <div className="content">
         <header className="topbar">
-          <HostIndicator />
+          <SystemStatus />
           <div className="spacer" />
           <IconButton
             icon={theme === "dark" ? IconSun : IconMoon}
@@ -205,13 +188,6 @@ export function Layout() {
             }
             onClick={toggleTheme}
           />
-          <Button
-            variant="ghost"
-            leftIcon={<IconLogout size={16} />}
-            onClick={signOut}
-          >
-            {copy.layout.signOut}
-          </Button>
         </header>
         <main id="main" className="page" tabIndex={-1}>
           <Outlet />

@@ -41,13 +41,6 @@ body {
   color: var(--text);
   font: 15px/1.5 var(--font);
 }
-h1 {
-  font-size: 1.4rem;
-  margin: 0 0 0.5rem;
-}
-a {
-  color: var(--accent);
-}
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -126,11 +119,6 @@ a {
     border-bottom: 1px solid var(--border);
   }
 }
-.page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
-}
 .page:focus {
   outline: none;
 }
@@ -195,67 +183,10 @@ a.sdot:hover {
   border: 2px dashed var(--muted);
 }
 
-h2 {
-  font-size: 1.05rem;
-  margin: 1.5rem 0 0.5rem;
-}
-.plain-list,
-.error-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-.problems {
-  border: 1px solid var(--down);
-  border-radius: var(--radius);
-  padding: 0.5rem 1rem 0.75rem;
-  background: var(--surface);
-}
-.problems ul {
-  margin: 0;
-  padding-left: 1.2rem;
-}
-.app-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.9rem;
-  padding: 0.6rem 1rem;
-}
-.app-name {
-  font-weight: 600;
-}
-.dots {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  flex: 1;
-}
-.app-revision {
-  font-size: 0.88rem;
-}
 .host-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: 0.75rem;
-}
-.host-card {
-  padding: 0.75rem 1rem;
-  display: grid;
-  gap: 0.5rem;
-  color: var(--accent);
-}
-.host-card > * {
-  margin: 0;
-}
-.host-card-stale {
-  opacity: 0.6;
-}
-.host-card > div {
-  display: grid;
-  gap: 0.5rem;
 }
 .host-card-head {
   display: flex;
@@ -283,31 +214,9 @@ h2 {
   height: 2rem;
   display: block;
 }
-.error-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem auto;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.6rem 1rem;
-  color: var(--accent);
-}
 .error-main p {
   margin: 0;
   font-size: 0.85rem;
-}
-.error-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  font-size: 0.85rem;
-  color: var(--text);
-}
-.chart {
-  width: 100%;
-  min-height: 200px;
-}
-.chart .u-legend {
-  color: var(--text);
 }
 @media (max-width: 40rem) {
   .error-row {
@@ -483,28 +392,10 @@ h2 {
   color: var(--down);
   overflow-wrap: anywhere;
 }
-.top-tables {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
-}
 
 /* Surfaces that used to be `.card` */
 .surface,
 .filter-bar,
-.log-context,
-.problems {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
-}
-.problems {
-  border-color: var(--color-danger-border);
-  display: grid;
-  gap: 0.5rem;
-}
 .problems-list {
   margin: 0;
   padding-left: 1.2rem;
@@ -551,4 +442,312 @@ a.chip-toggle[aria-current="page"] {
 }
 .login-form h1 {
   color: var(--text);
+}
+
+/* ---- App chrome ---- */
+body {
+  font-size: 14px;
+  line-height: 1.5;
+}
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.25;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  color: var(--accent);
+}
+.page a:not([class]):hover,
+.crumbs a:hover {
+  text-decoration: underline;
+}
+.strong {
+  font-weight: 600;
+}
+.pad {
+  padding: 1rem 1.25rem;
+  margin: 0;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+}
+.side > nav {
+  flex: 1;
+  overflow-y: auto;
+}
+.topbar {
+  min-height: 3.25rem;
+}
+.page {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 4rem;
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+.page:focus {
+  outline: none;
+}
+
+/* Page header */
+.page-head {
+  display: grid;
+  gap: 0.35rem;
+}
+.crumbs {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.crumbs a::before {
+  content: "\2190\00a0";
+}
+.page-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+.page-head-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.page-head h1 {
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.page-sub {
+  margin: 0;
+}
+
+/* Panels */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.panel-head h2 {
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+.panel-head p {
+  margin: 0.1rem 0 0;
+  font-size: 0.8rem;
+}
+.panel-body {
+  padding: 1.1rem 1.25rem;
+  min-width: 0;
+}
+.panel-flush {
+  padding: 0;
+}
+
+/* Layout grids */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem;
+}
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1.25rem;
+}
+.dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Problems */
+.problems {
+  display: grid;
+  gap: 0.5rem;
+}
+.problems-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+/* Hosts */
+.host-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1rem;
+}
+.host-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.host-card > * {
+  margin: 0;
+}
+.host-card-body,
+.host-card-stale {
+  display: grid;
+  gap: 0.75rem;
+}
+.host-card-stale {
+  opacity: 0.6;
+}
+.host-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.meter {
+  display: grid;
+  gap: 0.3rem;
+}
+.meter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+.spark {
+  color: var(--muted);
+}
+
+/* Error lists */
+.error-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.error-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem auto;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.error-row:last-child {
+  border-bottom: 0;
+}
+.error-row:hover {
+  background: var(--surface-2);
+}
+.error-main a {
+  font-weight: 600;
+}
+.error-main p {
+  margin: 0.1rem 0 0;
+  font-size: 0.82rem;
+}
+.error-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  font-size: 0.82rem;
+}
+.sample-meta {
+  margin-top: 1rem;
+}
+
+/* Filters and logs sit in surfaces of their own */
+.filter-bar,
+.log-context {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+}
+.log-view {
+  display: grid;
+  gap: 0.75rem;
+}
+.panel .log-list {
+  border-radius: 8px;
+}
+
+@media (max-width: 760px) {
+  .side {
+    width: auto;
+  }
+  .page {
+    padding: 1rem 1rem 3rem;
+  }
+  .error-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filter-bar {
+  display: grid;
+  gap: 0.9rem;
+}
+.filter-chips {
+  align-items: center;
+}
+.filter-sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+}
+.log-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.75rem;
+}
+.log-body > .log-text {
+  flex: 1 1 24rem;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+.log-actions {
+  margin-left: auto;
+}
+.log-row {
+  padding: 0.35rem 0.75rem;
+  border-color: var(--color-border-subtle);
+}
+.log-view .log-toolbar {
+  justify-content: flex-end;
+  margin: 0;
+}
+.problems {
+  gap: 0;
+  border: 1px solid var(--color-danger-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.problems > div:first-child {
+  border-radius: 0;
+  border-width: 0 0 1px;
+}
+.problems-list {
+  padding: 0.75rem 1.25rem 0.9rem 2.4rem;
 }

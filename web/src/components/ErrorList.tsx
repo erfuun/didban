@@ -22,13 +22,13 @@ export function ErrorList({
   empty: string;
   now: number;
 }) {
-  if (errors.length === 0) return <p className="muted">{empty}</p>;
+  if (errors.length === 0) return <p className="muted pad">{empty}</p>;
   return (
     <ul className="error-list">
       {errors.map((e) => {
         const ago = relative(e.lastSeen, now);
         return (
-          <li key={e.id} className="surface error-row">
+          <li key={e.id} className="error-row">
             <div className="error-main">
               <Link to="/errors/$id" params={{ id: String(e.id) }}>
                 {e.title}

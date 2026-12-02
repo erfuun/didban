@@ -66,6 +66,33 @@ export const copy = {
     revisionUnknown: "unknown",
     servicesLabel: "Services",
   },
+  dashboard: {
+    monitor: "Monitor",
+    hostsGroup: "Hosts",
+    systemOk: "All systems operational",
+    systemIssues: (n: number) => plural(n, "issue", "issues"),
+    kpi: {
+      apps: "Apps healthy",
+      services: "Services running",
+      hosts: "Hosts reporting",
+      cpu: "Average CPU",
+      ofTotal: (n: number, total: number) => `${n} of ${total}`,
+    },
+    units: {
+      percent: "Percent",
+      megabytes: "Megabytes",
+      load: "1-minute load against vCPUs",
+    },
+    appStatus: {
+      ok: "Healthy",
+      warn: "Degraded",
+      down: "Down",
+      unknown: "Unknown",
+    },
+    charts: "Resource usage",
+    containers: "Containers",
+    signedIn: "Signed in",
+  },
   hostCard: {
     cpu: "CPU",
     memory: "Memory",

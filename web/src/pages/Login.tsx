@@ -53,7 +53,12 @@ export function Login() {
             required
           />
           {error && <Alert color="danger" description={error} />}
-          <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            disabled={busy}
+          >
             {busy ? copy.login.submitting : copy.login.submit}
           </Button>
         </form>

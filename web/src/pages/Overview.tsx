@@ -1,8 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { AppView } from "../api/types";
-import { Alert } from "@sakaniui/react";
+import { Alert, Badge, StatCard, Table } from "@sakaniui/react";
+import {
+  IconActivity,
+  IconApps,
+  IconBoxMultiple,
+  IconCpu,
+} from "@sakaniui/react/icons";
 import { overviewQuery } from "../api/queries";
+import { Panel } from "../components/Panel";
+import { PageHeader } from "../components/PageHeader";
 import { ErrorList } from "../components/ErrorList";
 import { HostCard } from "../components/HostCard";
 import { PageState } from "../components/PageState";
@@ -10,6 +18,7 @@ import { StatusDot } from "../components/StatusDot";
 import { copy } from "../copy";
 import { type HostContext, findHost, useHostContext } from "../hooks";
 import { hostLevel, hostLevelText } from "../hostStatus";
+import { percent } from "../format";
 import {
   type DisplayStatus,
   displayStatus,
@@ -49,87 +58,171 @@ function Problems({ apps, ctx }: { apps: AppView[]; ctx: HostContext }) {
   );
 }
 
-function AppRow({ app, ctx }: { app: AppView; ctx: HostContext }) {
-  const shown = shownFor(app, ctx);
-  const worst = worstStatus(shown);
-  return (
-    <li className="surface app-row">
-      <span className={`sdot sdot-${worst}`} aria-hidden="true" />
-      <Link
-        to="/apps/$project"
-        params={{ project: app.project }}
-        className="app-name"
-      >
-        {app.label}
-      </Link>
-      <span
-        className="dots"
-        role="group"
-        aria-label={copy.overview.servicesLabel}
-      >
-        {app.services.map((s, i) => (
-          <StatusDot
-            key={`${s.host}/${s.service}`}
-            service={s}
-            shown={shown[i] ?? "unknown"}
-            host={findHost(ctx, s.host)}
-          />
-        ))}
-      </span>
-      <span className="muted app-revision">
-        {copy.overview.revision}{" "}
-        <bdi className="mono" title={app.revision}>
-          {app.revision.slice(0, 8) || copy.overview.revisionUnknown}
-        </bdi>
-      </span>
-    </li>
-  );
-}
+const APP_BADGE = {
+  ok: "success",
+  warn: "warning",
+  down: "danger",
+  unknown: "neutral",
+} as const;
 
 export function Overview() {
   const q = useQuery(overviewQuery);
   const ctx = useHostContext();
   const data = q.data;
+
+  const stats = (() => {
+    if (!data) return undefined;
+    const apps = data.apps.map((a) => worstStatus(shownFor(a, ctx)));
+    const services = data.apps.flatMap((a) => shownFor(a, ctx));
+    const hostsOk = data.hosts.filter((h) => hostLevel(h, ctx.old) === "ok");
+    const cpu =
+      data.hosts.length === 0
+        ? 0
+        : data.hosts.reduce((t, h) => t + h.cpuPercent, 0) / data.hosts.length;
+    return {
+      apps: { ok: apps.filter((s) => s === "ok").length, total: apps.length },
+      services: {
+        ok: services.filter((s) => s === "ok").length,
+        total: services.length,
+      },
+      hosts: { ok: hostsOk.length, total: data.hosts.length },
+      cpu,
+    };
+  })();
+  const k = copy.dashboard.kpi;
+
   return (
-    <section>
-      <h1>{copy.overview.title}</h1>
+    <>
+      <PageHeader title={copy.overview.title} />
       <PageState query={q} />
-      {data && (
+      {data && stats && (
         <>
+          <div className="kpis">
+            <StatCard
+              variant="icon"
+              icon={IconApps}
+              title={k.apps}
+              value={`${stats.apps.ok}/${stats.apps.total}`}
+              description={k.ofTotal(stats.apps.ok, stats.apps.total)}
+            />
+            <StatCard
+              variant="icon"
+              icon={IconBoxMultiple}
+              title={k.services}
+              value={`${stats.services.ok}/${stats.services.total}`}
+              description={k.ofTotal(stats.services.ok, stats.services.total)}
+            />
+            <StatCard
+              variant="icon"
+              icon={IconActivity}
+              title={k.hosts}
+              value={`${stats.hosts.ok}/${stats.hosts.total}`}
+              description={k.ofTotal(stats.hosts.ok, stats.hosts.total)}
+            />
+            <StatCard
+              variant="icon"
+              icon={IconCpu}
+              title={k.cpu}
+              value={percent(stats.cpu)}
+            />
+          </div>
           <Problems apps={data.apps} ctx={ctx} />
-          <h2>{copy.overview.apps}</h2>
-          {data.apps.length === 0 ? (
-            <p className="muted">{copy.overview.noApps}</p>
-          ) : (
-            <ul className="plain-list">
-              {data.apps.map((a) => (
-                <AppRow key={a.project} app={a} ctx={ctx} />
-              ))}
-            </ul>
-          )}
-          <h2>{copy.overview.hosts}</h2>
-          {data.hosts.length === 0 ? (
-            <p className="muted">{copy.overview.noHosts}</p>
-          ) : (
-            <div className="host-grid">
-              {data.hosts.map((h) => (
-                <HostCard
-                  key={h.name}
-                  host={h}
-                  level={hostLevel(h, ctx.old)}
-                  now={ctx.now}
-                />
-              ))}
-            </div>
-          )}
-          <h2>{copy.overview.errors}</h2>
-          <ErrorList
-            errors={data.topErrors}
-            empty={copy.overview.noErrors}
-            now={ctx.now}
-          />
+          <Panel title={copy.overview.apps} flush>
+            {data.apps.length === 0 ? (
+              <p className="muted pad">{copy.overview.noApps}</p>
+            ) : (
+              <Table
+                bordered={false}
+                rowKey={(a) => a.project}
+                columns={[
+                  {
+                    key: "label",
+                    header: copy.appPage.columns.service,
+                    render: (a) => (
+                      <Link
+                        to="/apps/$project"
+                        params={{ project: a.project }}
+                        className="strong"
+                      >
+                        {a.label}
+                      </Link>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: copy.appPage.columns.status,
+                    render: (a) => {
+                      const worst = worstStatus(shownFor(a, ctx));
+                      return (
+                        <Badge variant={APP_BADGE[worst]}>
+                          {copy.dashboard.appStatus[worst]}
+                        </Badge>
+                      );
+                    },
+                  },
+                  {
+                    key: "services",
+                    header: copy.overview.servicesLabel,
+                    render: (a) => {
+                      const shown = shownFor(a, ctx);
+                      return (
+                        <span
+                          className="dots"
+                          role="group"
+                          aria-label={copy.overview.servicesLabel}
+                        >
+                          {a.services.map((s, i) => (
+                            <StatusDot
+                              key={`${s.host}/${s.service}`}
+                              service={s}
+                              shown={shown[i] ?? "unknown"}
+                              host={findHost(ctx, s.host)}
+                            />
+                          ))}
+                        </span>
+                      );
+                    },
+                  },
+                  {
+                    key: "revision",
+                    header: copy.overview.revision,
+                    render: (a) => (
+                      <bdi className="mono muted" title={a.revision}>
+                        {a.revision.slice(0, 8) ||
+                          copy.overview.revisionUnknown}
+                      </bdi>
+                    ),
+                  },
+                ]}
+                rows={data.apps}
+              />
+            )}
+          </Panel>
+          <Panel title={copy.overview.hosts}>
+            {data.hosts.length === 0 ? (
+              <p className="muted">{copy.overview.noHosts}</p>
+            ) : (
+              <div className="host-grid">
+                {data.hosts.map((h) => (
+                  <HostCard
+                    key={h.name}
+                    host={h}
+                    level={hostLevel(h, ctx.old)}
+                    now={ctx.now}
+                  />
+                ))}
+              </div>
+            )}
+          </Panel>
+          <Panel title={copy.overview.errors} flush>
+            <ErrorList
+              errors={data.topErrors}
+              empty={copy.overview.noErrors}
+              now={ctx.now}
+            />
+          </Panel>
         </>
       )}
-    </section>
+    </>
   );
 }

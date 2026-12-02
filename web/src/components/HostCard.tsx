@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Badge, Card } from "@sakaniui/react";
+import { Badge, Progress } from "@sakaniui/react";
 import type { HostView } from "../api/types";
 import { copy } from "../copy";
 import { decimal, exactTime, percent, seenText } from "../format";
@@ -12,6 +12,18 @@ const LEVEL_BADGE = {
   down: "danger",
 } as const;
 
+function Meter({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="meter">
+      <div className="meter-row">
+        <span className="muted">{label}</span>
+        <strong>{percent(value)}</strong>
+      </div>
+      <Progress value={Math.min(100, Math.max(0, value))} size="sm" />
+    </div>
+  );
+}
+
 export function HostCard({
   host,
   level,
@@ -23,7 +35,7 @@ export function HostCard({
 }) {
   const dim = level !== "ok";
   return (
-    <Card className="host-card">
+    <article className="host-card">
       <header className="host-card-head">
         <Link to="/hosts/$host" params={{ host: host.name }}>
           <bdi className="mono">{host.name}</bdi>
@@ -35,31 +47,22 @@ export function HostCard({
           {seenText(host.lastSeen, now)}
         </p>
       )}
-      <div className={dim ? "host-card-stale" : undefined}>
-        <dl className="metrics">
-          <div>
-            <dt>{copy.hostCard.cpu}</dt>
-            <dd>{percent(host.cpuPercent)}</dd>
-          </div>
-          <div>
-            <dt>{copy.hostCard.memory}</dt>
-            <dd>{percent(host.memUsedPercent)}</dd>
-          </div>
-          <div>
-            <dt>{copy.hostCard.disk}</dt>
-            <dd>{percent(host.diskMaxPercent)}</dd>
-          </div>
-          <div>
-            <dt>{copy.hostCard.load}</dt>
-            <dd>{copy.hostCard.loadValue(decimal(host.load1), host.numCpu)}</dd>
-          </div>
-        </dl>
+      <div className={dim ? "host-card-stale" : "host-card-body"}>
+        <Meter label={copy.hostCard.cpu} value={host.cpuPercent} />
+        <Meter label={copy.hostCard.memory} value={host.memUsedPercent} />
+        <Meter label={copy.hostCard.disk} value={host.diskMaxPercent} />
+        <div className="meter-row">
+          <span className="muted">{copy.hostCard.load}</span>
+          <strong>
+            {copy.hostCard.loadValue(decimal(host.load1), host.numCpu)}
+          </strong>
+        </div>
         <Sparkline
           values={host.cpuSpark}
           label={copy.hostCard.sparkLabel}
           max={100}
         />
       </div>
-    </Card>
+    </article>
   );
 }

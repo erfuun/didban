@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { overviewQuery } from "../api/queries";
+import { PageHeader } from "../components/PageHeader";
 import { FilterBar } from "../components/LogFilters";
 import { LogView } from "../components/LogView";
 import { copy } from "../copy";
@@ -23,8 +24,8 @@ export function LogsPage() {
   }, [search, first, navigate]);
 
   return (
-    <section>
-      <h1>{copy.logs.title}</h1>
+    <>
+      <PageHeader title={copy.logs.title} />
       <FilterBar search={search} />
       {search.host === "" &&
         (overview.data && !first ? (
@@ -35,6 +36,6 @@ export function LogsPage() {
           </p>
         ))}
       <LogView search={search} />
-    </section>
+    </>
   );
 }
