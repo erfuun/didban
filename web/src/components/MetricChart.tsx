@@ -30,7 +30,12 @@ export function AreaMetric({
   );
   return (
     <div role="img" aria-label={ariaLabel}>
-      <AreaChart data={data} seriesLabels={[name]} height={HEIGHT} />
+      <AreaChart
+        data={data}
+        seriesLabels={[name]}
+        height={HEIGHT}
+        appearance="rich"
+      />
     </div>
   );
 }
@@ -62,7 +67,13 @@ export function LineMetric({
   );
   return (
     <div role="img" aria-label={ariaLabel}>
-      <LineChart data={data} series={names} height={HEIGHT} showLegend />
+      <LineChart
+        data={data}
+        series={names}
+        height={HEIGHT}
+        showLegend
+        appearance="rich"
+      />
     </div>
   );
 }

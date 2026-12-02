@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { Alert, Button, Card, Input } from "@sakaniui/react";
+import { Alert, Button, Input } from "@sakaniui/react";
+import { Logo } from "../components/Logo";
 import { api, nextFromSearch } from "../api/client";
 import { copy, describeError } from "../copy";
 import { queryClient } from "../queryClient";
@@ -30,7 +31,21 @@ export function Login() {
 
   return (
     <main className="login">
-      <Card className="login-card">
+      <aside className="login-brand">
+        <div className="login-brand-top">
+          <Logo size={36} />
+          <span>{copy.appName}</span>
+        </div>
+        <div>
+          <p className="login-tagline">{copy.login.tagline}</p>
+          <ul className="login-points">
+            {copy.login.points.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+      <div className="login-side">
         <form className="login-form" onSubmit={submit}>
           <h1>{copy.login.title}</h1>
           <Input
@@ -56,13 +71,14 @@ export function Login() {
           <Button
             type="submit"
             variant="primary"
+            size="lg"
             loading={busy}
             disabled={busy}
           >
             {busy ? copy.login.submitting : copy.login.submit}
           </Button>
         </form>
-      </Card>
+      </div>
     </main>
   );
 }

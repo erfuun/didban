@@ -92,6 +92,16 @@ export const copy = {
     charts: "Resource usage",
     containers: "Containers",
     signedIn: "Signed in",
+    updated: (ago: string) => `Updated ${ago}`,
+    expand: "Expand sidebar",
+    hero: {
+      okTitle: "All systems operational",
+      okBody: (apps: number, hosts: number) =>
+        `${plural(apps, "app", "apps")} and ${plural(hosts, "host", "hosts")} are healthy.`,
+      badTitle: (n: number) =>
+        n === 1 ? "1 issue needs attention" : `${n} issues need attention`,
+      badBody: "Start with the items below.",
+    },
   },
   hostCard: {
     cpu: "CPU",
@@ -299,6 +309,12 @@ export const copy = {
     someNotOk: (n: number) => `${plural(n, "host", "hosts")} not reporting`,
   },
   login: {
+    tagline: "Know what is running, and what just broke.",
+    points: [
+      "Live status for every app and host",
+      "Logs and grouped errors in one place",
+      "Self-hosted, with no data leaving your servers",
+    ],
     title: "Sign in to Didban",
     username: "Username",
     password: "Password",

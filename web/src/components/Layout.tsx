@@ -12,6 +12,7 @@ import {
 import {
   IconBug,
   IconLayoutDashboard,
+  IconLogout,
   IconMoon,
   IconServer,
   IconSun,
@@ -22,6 +23,8 @@ import { useNow } from "../hooks";
 import { api, clearMe, getMe } from "../api/client";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
+import { Logo } from "./Logo";
+import { relative } from "../format";
 import { dataIsOld, hostLevel } from "../hostStatus";
 import { DEFAULT_LOGS_SEARCH } from "../logsSearch";
 import { queryClient } from "../queryClient";
@@ -87,9 +90,45 @@ function SystemStatus() {
   );
 }
 
+const COLLAPSE_KEY = "didban-sidebar";
+
+function initialCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** How fresh the data on screen is: a pulsing dot and the age of the last overview poll. */
+function Freshness() {
+  const q = useQuery(overviewQuery);
+  const now = useNow(1000);
+  if (!q.dataUpdatedAt) return null;
+  const ago = relative(new Date(q.dataUpdatedAt).toISOString(), now);
+  return (
+    <span
+      className="fresh muted"
+      title={new Date(q.dataUpdatedAt).toLocaleString()}
+    >
+      <span className="pulse" aria-hidden="true" />
+      {copy.dashboard.updated(ago ?? copy.format.justNow)}
+    </span>
+  );
+}
 
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1");
+      } catch {
+        // The choice then lasts only for this page view.
+      }
+      return !c;
+    });
   useSearchShortcut();
   const navigate = useNavigate();
   const path = useRouterState({ select: (r) => r.location.pathname });
@@ -123,18 +162,28 @@ export function Layout() {
         {copy.layout.skipToContent}
       </a>
       <aside className="side" aria-label={copy.nav.label}>
-        <Sidebar>
-          <SidebarHeader type="brand" title={copy.appName} />
-          <SidebarGroupLabel>{copy.dashboard.monitor}</SidebarGroupLabel>
+        <Sidebar collapsed={collapsed}>
+          <SidebarHeader
+            type="brand-toggle"
+            title={copy.appName}
+            logo={<Logo />}
+            collapsed={collapsed}
+            onToggle={toggleSidebar}
+          />
+          {!collapsed && (
+            <SidebarGroupLabel>{copy.dashboard.monitor}</SidebarGroupLabel>
+          )}
           {/* Buttons that navigate through the router: a plain href would reload the page. */}
           <SidebarItem
             icon={IconLayoutDashboard}
+            collapsed={collapsed}
             label={copy.nav.overview}
             active={onOverview}
             onClick={() => void navigate({ to: "/" })}
           />
           <SidebarItem
             icon={IconTerminal2}
+            collapsed={collapsed}
             label={copy.nav.logs}
             active={path.startsWith("/logs")}
             onClick={() =>
@@ -143,17 +192,23 @@ export function Layout() {
           />
           <SidebarItem
             icon={IconBug}
+            collapsed={collapsed}
             label={copy.nav.errors}
             active={path.startsWith("/errors")}
             onClick={() => void navigate({ to: "/errors" })}
           />
           {overview.data && overview.data.hosts.length > 0 && (
             <>
-              <SidebarGroupLabel>{copy.dashboard.hostsGroup}</SidebarGroupLabel>
+              {!collapsed && (
+                <SidebarGroupLabel>
+                  {copy.dashboard.hostsGroup}
+                </SidebarGroupLabel>
+              )}
               {overview.data.hosts.map((h) => (
                 <SidebarItem
                   key={h.name}
                   icon={IconServer}
+                  collapsed={collapsed}
                   label={h.name}
                   active={path === `/hosts/${encodeURIComponent(h.name)}`}
                   badge={hostLevel(h, old) === "ok" ? undefined : "!"}
@@ -168,16 +223,28 @@ export function Layout() {
             </>
           )}
         </Sidebar>
-        <SidebarFooter
-          type="actions"
-          title={me.data?.username}
-          onSignOut={signOut}
-        />
+        {collapsed ? (
+          <div className="side-foot">
+            <IconButton
+              icon={IconLogout}
+              variant="ghost"
+              aria-label={copy.layout.signOut}
+              onClick={signOut}
+            />
+          </div>
+        ) : (
+          <SidebarFooter
+            type="actions"
+            title={me.data?.username}
+            onSignOut={signOut}
+          />
+        )}
       </aside>
       <div className="content">
         <header className="topbar">
           <SystemStatus />
           <div className="spacer" />
+          <Freshness />
           <IconButton
             icon={theme === "dark" ? IconSun : IconMoon}
             variant="ghost"

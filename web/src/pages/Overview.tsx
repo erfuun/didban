@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import type { AppView } from "../api/types";
 import { Alert, Badge, StatCard, Table } from "@sakaniui/react";
 import {
+  IconAlertTriangle,
+  IconCircleCheck,
   IconActivity,
   IconApps,
   IconBoxMultiple,
@@ -14,7 +16,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ErrorList } from "../components/ErrorList";
 import { HostCard } from "../components/HostCard";
 import { PageState } from "../components/PageState";
-import { StatusDot } from "../components/StatusDot";
+import { ServicePill } from "../components/StatusDot";
 import { copy } from "../copy";
 import { type HostContext, findHost, useHostContext } from "../hooks";
 import { hostLevel, hostLevelText } from "../hostStatus";
@@ -32,28 +34,55 @@ function shownFor(app: AppView, ctx: HostContext): DisplayStatus[] {
   );
 }
 
-function Problems({ apps, ctx }: { apps: AppView[]; ctx: HostContext }) {
+function StatusHero({
+  apps,
+  hosts,
+  ctx,
+}: {
+  apps: AppView[];
+  hosts: number;
+  ctx: HostContext;
+}) {
   const problems = problemsFor(apps, ctx.hosts, ctx.old);
-  if (problems.apps.length === 0 && problems.hosts.length === 0) return null;
+  const n = problems.apps.length + problems.hosts.length;
+  const h = copy.dashboard.hero;
+  if (n === 0) {
+    return (
+      <section className="hero hero-ok" aria-label={h.okTitle}>
+        <span className="hero-icon">
+          <IconCircleCheck size={28} />
+        </span>
+        <div>
+          <h2>{h.okTitle}</h2>
+          <p className="muted">{h.okBody(apps.length, hosts)}</p>
+        </div>
+      </section>
+    );
+  }
   return (
-    <section className="problems" aria-label={copy.problems.title}>
-      <Alert color="danger" title={copy.problems.title} />
-      <ul className="problems-list">
-        {problems.apps.map((a) => (
-          <li key={a.project}>
-            <Link to="/apps/$project" params={{ project: a.project }}>
-              {copy.problems.appDown(a.label)}
-            </Link>
-          </li>
-        ))}
-        {problems.hosts.map(({ host, level }) => (
-          <li key={host.name}>
-            <Link to="/hosts/$host" params={{ host: host.name }}>
-              {copy.problems.hostNotOk(host.name, hostLevelText(level))}
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <section className="hero hero-bad" aria-label={copy.problems.title}>
+      <span className="hero-icon">
+        <IconAlertTriangle size={28} />
+      </span>
+      <div className="hero-main">
+        <h2>{h.badTitle(n)}</h2>
+        <ul className="hero-list">
+          {problems.apps.map((a) => (
+            <li key={a.project}>
+              <Link to="/apps/$project" params={{ project: a.project }}>
+                {copy.problems.appDown(a.label)}
+              </Link>
+            </li>
+          ))}
+          {problems.hosts.map(({ host, level }) => (
+            <li key={host.name}>
+              <Link to="/hosts/$host" params={{ host: host.name }}>
+                {copy.problems.hostNotOk(host.name, hostLevelText(level))}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
@@ -79,7 +108,16 @@ export function Overview() {
       data.hosts.length === 0
         ? 0
         : data.hosts.reduce((t, h) => t + h.cpuPercent, 0) / data.hosts.length;
+    const lens = data.hosts.map((h) => h.cpuSpark.length).filter((l) => l > 1);
+    const len = lens.length === 0 ? 0 : Math.min(...lens);
+    const spark = Array.from(
+      { length: len },
+      (_, i) =>
+        data.hosts.reduce((t, h) => t + (h.cpuSpark[i] ?? 0), 0) /
+        data.hosts.length,
+    );
     return {
+      spark,
       apps: { ok: apps.filter((s) => s === "ok").length, total: apps.length },
       services: {
         ok: services.filter((s) => s === "ok").length,
@@ -97,6 +135,7 @@ export function Overview() {
       <PageState query={q} />
       {data && stats && (
         <>
+          <StatusHero apps={data.apps} hosts={data.hosts.length} ctx={ctx} />
           <div className="kpis">
             <StatCard
               variant="icon"
@@ -124,9 +163,9 @@ export function Overview() {
               icon={IconCpu}
               title={k.cpu}
               value={percent(stats.cpu)}
+              sparkline={stats.spark}
             />
           </div>
-          <Problems apps={data.apps} ctx={ctx} />
           <Panel title={copy.overview.apps} flush>
             {data.apps.length === 0 ? (
               <p className="muted pad">{copy.overview.noApps}</p>
@@ -172,7 +211,7 @@ export function Overview() {
                           aria-label={copy.overview.servicesLabel}
                         >
                           {a.services.map((s, i) => (
-                            <StatusDot
+                            <ServicePill
                               key={`${s.host}/${s.service}`}
                               service={s}
                               shown={shown[i] ?? "unknown"}
