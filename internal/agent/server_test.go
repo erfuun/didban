@@ -335,3 +335,34 @@ func TestMaxSizeEscapedLineCrossesTransport(t *testing.T) {
 		t.Fatalf("next line = %q, %v", l.Text, err)
 	}
 }
+
+type fakeChecks struct{ res []agentapi.CheckResult }
+
+func (f fakeChecks) Results() []agentapi.CheckResult { return f.res }
+
+func TestChecksEndpoint(t *testing.T) {
+	rec := get(t, NewServer("web1", fakeHost{}, nil), http.MethodGet, "/v1/checks")
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("no source: %d %q", rec.Code, rec.Body.String())
+	}
+	info := get(t, NewServer("web1", fakeHost{}, nil), http.MethodGet, "/v1/info")
+	if strings.Contains(info.Body.String(), "checks") {
+		t.Errorf("checks advertised without a source: %s", info.Body.String())
+	}
+
+	src := fakeChecks{res: []agentapi.CheckResult{{ID: "afraz-http", Status: agentapi.CheckOK, Metrics: map[string]float64{"cert_days": 40}}}}
+	h := NewServer("web1", fakeHost{}, nil, src)
+	rec = get(t, h, http.MethodGet, "/v1/checks")
+	var got []agentapi.CheckResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 1 || got[0].Metrics["cert_days"] != 40 {
+		t.Errorf("checks = %v, %v", got, err)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"checks"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		if rec := get(t, h, m, "/v1/checks"); rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s /v1/checks = %d", m, rec.Code)
+		}
+	}
+}

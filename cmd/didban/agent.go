@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"didban/internal/agent"
+	"didban/internal/agent/checks"
 	"didban/internal/agent/docker"
+	"didban/internal/agent/dockerexec"
 	"didban/internal/agent/host"
 	"didban/internal/config"
 	"didban/internal/pki"
@@ -66,12 +68,35 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		go src.RunStats(ctx, statsInterval)
 	}
 
+	var checkSrc agent.CheckSource // stays a nil interface when no check is enabled
+	if cfg.Checks.Any() {
+		deps := checks.Deps{}
+		if cfg.Checks.Systemd {
+			deps.Units = checks.DBusUnits{}
+		}
+		if cfg.Checks.Exec {
+			// Fails at startup, not at the first run, in a noexec build.
+			ex, err := dockerexec.New()
+			if err != nil {
+				return fmt.Errorf("checks.exec: %w", err)
+			}
+			deps.Exec = ex
+		}
+		list, err := checks.Catalog(cfg.Checks, deps)
+		if err != nil {
+			return err
+		}
+		runner := checks.NewRunner(list, nil)
+		checkSrc = runner
+		go runner.Run(ctx)
+	}
+
 	ln, err := agent.Listen(cfg.Listen)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
-		Handler:   agent.NewServer(cfg.Name, hostR, dockerSrc),
+		Handler:   agent.NewServer(cfg.Name, hostR, dockerSrc, checkSrc),
 		TLSConfig: tlsCfg,
 		// No WriteTimeout: log follows are long-lived.
 		ReadHeaderTimeout: 10 * time.Second,

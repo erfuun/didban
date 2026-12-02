@@ -9,12 +9,39 @@ type ServerPKI struct {
 	Key  string `json:"key"`
 }
 
+// RabbitMQ is the read-only RabbitMQ management API account used by the
+// queue check. The password is read from a file so it never sits in this config.
+type RabbitMQ struct {
+	URL          string `json:"url"`
+	User         string `json:"user"`
+	PasswordFile string `json:"password_file"`
+}
+
+// Checks switches the capabilities behind the compiled-in checks. Everything
+// is off unless enabled here, so an agent can only do what its operator
+// turned on.
+type Checks struct {
+	// HTTP enables the Afraz and ScholarAtlas health probes.
+	HTTP bool `json:"http"`
+	// Systemd enables reading the state of the GitHub runner units over D-Bus.
+	Systemd bool `json:"systemd"`
+	// Exec enables the compiled-in commands run inside containers. It needs
+	// Docker, and an agent built with the noexec tag refuses to start with it.
+	Exec bool `json:"exec"`
+	// RabbitMQ enables the queue check when set.
+	RabbitMQ *RabbitMQ `json:"rabbitmq"`
+}
+
+// Any reports whether at least one check capability is enabled.
+func (c Checks) Any() bool { return c.HTTP || c.Systemd || c.Exec || c.RabbitMQ != nil }
+
 // Agent is the agent configuration.
 type Agent struct {
 	Name     string    `json:"name"`
 	Listen   string    `json:"listen"`
 	ProcRoot string    `json:"proc_root"`
 	Docker   bool      `json:"docker"`
+	Checks   Checks    `json:"checks"`
 	TLS      ServerPKI `json:"tls"`
 }
 
@@ -40,6 +67,18 @@ func LoadAgent(path string) (Agent, error) {
 	}
 	if _, _, err := ParseAddress(a.Listen); err != nil {
 		return Agent{}, fmt.Errorf("agent config %s: listen: %w", path, err)
+	}
+	if a.Checks.Exec && !a.Docker {
+		return Agent{}, fmt.Errorf("agent config %s: checks.exec needs docker to be true", path)
+	}
+	if r := a.Checks.RabbitMQ; r != nil {
+		if err := requireAll(
+			[2]string{"checks.rabbitmq.url", r.URL},
+			[2]string{"checks.rabbitmq.user", r.User},
+			[2]string{"checks.rabbitmq.password_file", r.PasswordFile},
+		); err != nil {
+			return Agent{}, fmt.Errorf("agent config %s: %w", path, err)
+		}
 	}
 	return a, nil
 }

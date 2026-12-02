@@ -135,3 +135,37 @@ func TestParseAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAgentChecksDefaultOff(t *testing.T) {
+	a, err := LoadAgent(writeFile(t, agentOK))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Checks.Any() {
+		t.Errorf("checks must default to off: %+v", a.Checks)
+	}
+}
+
+func TestLoadAgentChecksValidation(t *testing.T) {
+	with := func(checks string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "checks": `+checks+`,`, 1)
+	}
+	a, err := LoadAgent(writeFile(t, with(`{"http": true, "systemd": true, "exec": true,
+		"rabbitmq": {"url": "http://127.0.0.1:15672", "user": "m", "password_file": "/etc/didban/rmq"}}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Checks.HTTP || !a.Checks.Systemd || !a.Checks.Exec || a.Checks.RabbitMQ == nil || !a.Checks.Any() {
+		t.Errorf("checks = %+v", a.Checks)
+	}
+	noDocker := strings.Replace(with(`{"exec": true}`), `"docker": true`, `"docker": false`, 1)
+	if _, err := LoadAgent(writeFile(t, noDocker)); err == nil || !strings.Contains(err.Error(), "checks.exec") {
+		t.Errorf("exec without docker: %v", err)
+	}
+	if _, err := LoadAgent(writeFile(t, with(`{"rabbitmq": {"url": "http://x"}}`))); err == nil || !strings.Contains(err.Error(), "checks.rabbitmq.user") {
+		t.Errorf("partial rabbitmq: %v", err)
+	}
+	if _, err := LoadAgent(writeFile(t, with(`{"shell": true}`))); err == nil {
+		t.Error("unknown check capability must be rejected")
+	}
+}

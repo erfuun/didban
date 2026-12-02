@@ -31,9 +31,15 @@ type DockerSource interface {
 	Logs(ctx context.Context, name string, since time.Time, follow bool) (<-chan agentapi.LogLine, <-chan error)
 }
 
+// CheckSource holds the latest results of the compiled-in checks.
+type CheckSource interface {
+	Results() []agentapi.CheckResult
+}
+
 type server struct {
 	name   string
 	docker DockerSource
+	checks CheckSource // nil when no check capability is enabled
 
 	// host.Reader keeps CPU deltas between calls, so reads are serialized.
 	hostMu sync.Mutex
@@ -42,13 +48,18 @@ type server struct {
 
 // NewServer returns the agent API handler. Only GET is routed; the mux answers
 // other methods with 405. The agent has no write or exec endpoints.
-func NewServer(name string, hostR HostReader, dockerSrc DockerSource) http.Handler {
+// checkSrc may be nil: the endpoint then lists no checks.
+func NewServer(name string, hostR HostReader, dockerSrc DockerSource, checkSrc ...CheckSource) http.Handler {
 	s := &server{name: name, host: hostR, docker: dockerSrc}
+	if len(checkSrc) > 0 {
+		s.checks = checkSrc[0]
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/info", getOnly(s.info))
 	mux.HandleFunc("/v1/snapshot", getOnly(s.snapshot))
 	mux.HandleFunc("/v1/streams", getOnly(s.streams))
 	mux.HandleFunc("/v1/logs", getOnly(s.logs))
+	mux.HandleFunc("/v1/checks", getOnly(s.checkResults))
 	return mux
 }
 
@@ -81,7 +92,20 @@ func (s *server) info(w http.ResponseWriter, _ *http.Request) {
 	if s.docker != nil {
 		caps = append(caps, "docker")
 	}
+	if s.checks != nil {
+		caps = append(caps, "checks")
+	}
 	writeJSON(w, agentapi.Info{Name: s.name, Version: agentapi.Version, Capabilities: caps})
+}
+
+func (s *server) checkResults(w http.ResponseWriter, _ *http.Request) {
+	out := []agentapi.CheckResult{}
+	if s.checks != nil {
+		if rs := s.checks.Results(); rs != nil {
+			out = rs
+		}
+	}
+	writeJSON(w, out)
 }
 
 func (s *server) snapshot(w http.ResponseWriter, r *http.Request) {

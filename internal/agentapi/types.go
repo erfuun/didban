@@ -87,3 +87,31 @@ type LogLine struct {
 	Stream string    `json:"stream"`
 	Text   string    `json:"text"`
 }
+
+// Check statuses. A failed probe is "fail"; "warn" means degraded or close to a limit.
+const (
+	CheckOK   = "ok"
+	CheckWarn = "warn"
+	CheckFail = "fail"
+)
+
+// CheckResult is the latest outcome of one compiled-in check, served in a list
+// by GET /v1/checks. The hub cannot start a check or choose what it runs: the
+// agent schedules them itself.
+type CheckResult struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Project string `json:"project"` // Compose project the check belongs to; empty for the host
+	Service string `json:"service"` // Compose service, when the check is about one
+	Status  string `json:"status"`
+	Summary string `json:"summary"` // one line
+	Detail  string `json:"detail"`  // longer text, at most MaxCheckDetail bytes
+	// Metrics are named figures such as "cert_days".
+	Metrics     map[string]float64 `json:"metrics"`
+	At          time.Time          `json:"at"`
+	DurationMS  int64              `json:"duration_ms"`
+	IntervalSec int                `json:"interval_sec"`
+}
+
+// MaxCheckDetail bounds CheckResult.Detail in bytes.
+const MaxCheckDetail = 16 << 10
