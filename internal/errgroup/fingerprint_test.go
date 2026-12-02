@@ -244,8 +244,40 @@ func TestNginxErrorRule4(t *testing.T) {
 		return one(t, []string{"2026/11/27 10:00:00 [error] 7#7: *" + n + " upstream timed out"})
 	}
 	a := mustCompute(t, "p", mk("11"), opt)
-	if b := mustCompute(t, "p", mk("22"), opt); a.Key != b.Key || a.Title != "<n>#<n>: *<n> upstream timed out" {
+	if b := mustCompute(t, "p", mk("22"), opt); a.Key != b.Key || a.Title != "upstream timed out" {
 		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+// The nginx "pid#tid: *connection " prefix carries no meaning for grouping,
+// so neither the title nor the key keeps it.
+func TestNginxErrorPrefixStripped(t *testing.T) {
+	var ev logs.Event
+	for _, e := range fixture(t, "nginx.log") {
+		if e.Format == logs.FormatNginxError {
+			ev = e
+		}
+	}
+	if len(ev.Lines) == 0 {
+		t.Fatal("fixture has no nginx error line")
+	}
+	a := mustCompute(t, "p", ev, opt)
+	if !strings.HasPrefix(a.Title, "connect() failed (<n>: Connection refused) while connecting to upstream") {
+		t.Fatalf("title = %q", a.Title)
+	}
+	other := strings.Replace(ev.Lines[0], "29#29: *1 ", "31#31: *4821 ", 1)
+	if b := mustCompute(t, "p", one(t, []string{other}), opt); b.Key != a.Key || b.Title != a.Title {
+		t.Fatalf("other worker/connection split the group: %+v vs %+v", b, a)
+	}
+	// Process-level errors have no connection number.
+	boot := one(t, []string{"2026/11/27 10:00:00 [emerg] 1#1: bind() to 0.0.0.0:80 failed"})
+	if c := mustCompute(t, "p", boot, opt); c.Title != "bind() to <n>.<n>.<n>.<n>:<n> failed" {
+		t.Fatalf("title = %q", c.Title)
+	}
+	// A message that merely looks similar outside the prefix position is kept.
+	mid := one(t, []string{"2026/11/27 10:00:00 [error] upstream 7#7: *3 gone"})
+	if c := mustCompute(t, "p", mid, opt); c.Title != "upstream <n>#<n>: *<n> gone" {
+		t.Fatalf("title = %q", c.Title)
 	}
 }
 

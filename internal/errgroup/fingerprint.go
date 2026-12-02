@@ -39,6 +39,10 @@ var (
 	quotedRE = regexp.MustCompile(`'[^']*'|"[^"]*"`)
 	hexRE    = regexp.MustCompile(`\b[0-9a-fA-F]{8,}\b`)
 	numberRE = regexp.MustCompile(`\b\d+\b`)
+
+	// nginxPrefixRE is the "pid#tid: *connection " prefix of nginx error
+	// messages; the connection part is absent outside requests.
+	nginxPrefixRE = regexp.MustCompile(`^\d+#\d+: (?:\*\d+ )?`)
 )
 
 // NormalizeMessage replaces volatile values (ids, quoted strings, numbers)
@@ -75,9 +79,12 @@ func Compute(project string, ev logs.Event, opt Options) (Fingerprint, bool) {
 			return fp, true
 		}
 	}
-	_, _, logger, msg, parsed := logs.StartFields(ev.Lines[0])
+	format, _, logger, msg, parsed := logs.StartFields(ev.Lines[0])
 	if !parsed {
 		msg = ev.Lines[0]
+	}
+	if format == logs.FormatNginxError {
+		msg = nginxPrefixRE.ReplaceAllString(msg, "")
 	}
 	if strings.Contains(msg, "WORKER TIMEOUT") {
 		return build(project+"|worker-timeout", "Gunicorn worker timeout"), true
