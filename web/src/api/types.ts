@@ -25,12 +25,33 @@ export interface ServiceView {
   revision: string;
 }
 
+/**
+ * The latest result of one agent check. `stale` means the result stopped
+ * arriving; the API then reports at least "warn".
+ */
+export interface CheckView {
+  id: string;
+  label: string;
+  host: string;
+  /** Empty for a check about the host itself. */
+  project: string;
+  /** Empty when the check is about the whole app. */
+  service: string;
+  status: Status;
+  summary: string;
+  detail: string;
+  metrics: Record<string, number>;
+  updatedAt: string;
+  stale: boolean;
+}
+
 export interface AppView {
   project: string;
   label: string;
   revision: string;
   status: Status;
   services: ServiceView[];
+  checks: CheckView[];
 }
 
 export interface HostView {
@@ -46,6 +67,8 @@ export interface HostView {
   load1: number;
   numCpu: number;
   cpuSpark: number[];
+  /** The host's own checks: those that belong to no Compose project. */
+  checks: CheckView[];
 }
 
 export interface ErrorView {
@@ -110,6 +133,7 @@ export interface ServiceDetail {
   service: ServiceView;
   series: ContainerPoint[];
   errors: ErrorView[];
+  checks: CheckView[];
 }
 
 export interface HostDetail {

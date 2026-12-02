@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { hostQuery } from "../api/queries";
 import type { ServiceView } from "../api/types";
 import { Chart, type ChartSeries } from "../components/Chart";
+import { CheckList } from "../components/CheckList";
 import { PageState } from "../components/PageState";
 import { copy } from "../copy";
 import {
@@ -156,6 +157,12 @@ export function HostPage() {
             <p className="muted">
               {m.lastError}: <bdi className="mono">{seen.lastError}</bdi>
             </p>
+          )}
+          {h.checks.length > 0 && (
+            <>
+              <h2>{copy.checks.title}</h2>
+              <CheckList checks={h.checks} ctx={ctx} />
+            </>
           )}
           <nav aria-label={m.range} className="chip-group">
             {HOST_RANGES.map((r) => (

@@ -52,6 +52,8 @@ export const copy = {
   problems: {
     title: "Problems",
     appDown: (app: string) => `${app} has a service that is down`,
+    checkFailing: (label: string, summary: string) =>
+      summary ? `${label} is failing: ${summary}` : `${label} is failing`,
     hostNotOk: (host: string, state: string) => `${host}: ${state}`,
   },
   overview: {
@@ -65,6 +67,29 @@ export const copy = {
     noErrors: "No errors in the last 24 hours.",
     revisionUnknown: "unknown",
     servicesLabel: "Services",
+  },
+  checks: {
+    title: "Checks",
+    none: "No checks run for this yet.",
+    columns: {
+      check: "Check",
+      status: "Status",
+      result: "Result",
+      updated: "Updated",
+    },
+    status: {
+      ok: "OK",
+      warn: "Warning",
+      down: "Failing",
+      unknown: "Unknown (host unreachable)",
+    },
+    stale: "no recent result",
+    details: "Details",
+    dotTitle: (label: string, status: string, summary: string) =>
+      summary ? `${label}: ${status}. ${summary}` : `${label}: ${status}`,
+    dotLabel: (label: string, status: string) =>
+      `${label}, ${status}. Open app`,
+    group: "Checks",
   },
   hostCard: {
     cpu: "CPU",

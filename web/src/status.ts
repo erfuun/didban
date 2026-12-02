@@ -1,4 +1,10 @@
-import type { AppView, HostView, ServiceView, Status } from "./api/types";
+import type {
+  AppView,
+  CheckView,
+  HostView,
+  ServiceView,
+  Status,
+} from "./api/types";
 import { copy } from "./copy";
 import { type HostLevel, hostLevel } from "./hostStatus";
 
@@ -41,6 +47,19 @@ export function displayLabel(
   return statusLabel(shown, service.state, service.health);
 }
 
+/**
+ * The status to show for a check. Like a service, a check lives on a host: when
+ * that host is not fresh its last result proves nothing, so it reads unknown.
+ */
+export function checkShown(
+  check: CheckView,
+  host: HostView | undefined,
+  dataOld: boolean,
+): DisplayStatus {
+  if (!host || hostLevel(host, dataOld) !== "ok") return "unknown";
+  return check.status;
+}
+
 const SEVERITY: Record<DisplayStatus, number> = {
   ok: 0,
   warn: 1,
@@ -60,12 +79,14 @@ export function worstStatus(list: DisplayStatus[]): DisplayStatus {
 export interface Problems {
   apps: AppView[];
   hosts: { host: HostView; level: HostLevel }[];
+  /** Checks that are failing on a host that is fresh, app and host checks alike. */
+  checks: CheckView[];
 }
 
 /**
- * What the Problems strip lists: apps with a service that is really down, and
- * every host that is not fresh. An app that is merely unknown because its host is
- * silent is not listed; its host is.
+ * What the Problems strip lists: apps with a service that is really down, every
+ * host that is not fresh, and every check that is failing. An app that is merely
+ * unknown because its host is silent is not listed; its host is.
  */
 export function problemsFor(
   apps: AppView[],
@@ -73,7 +94,16 @@ export function problemsFor(
   dataOld: boolean,
 ): Problems {
   const list = hosts ?? [];
+  const failing = (c: CheckView) =>
+    checkShown(
+      c,
+      list.find((h) => h.name === c.host),
+      dataOld,
+    ) === "down";
   return {
+    checks: [...apps.flatMap((a) => a.checks), ...list.flatMap((h) => h.checks)]
+      .filter(failing)
+      .sort((a, b) => a.label.localeCompare(b.label)),
     apps: apps.filter(
       (a) =>
         worstStatus(

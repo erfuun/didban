@@ -14,6 +14,7 @@ const host = (over: Partial<HostView>): HostView => ({
   load1: 0,
   numCpu: 4,
   cpuSpark: [],
+  checks: [],
   ...over,
 });
 

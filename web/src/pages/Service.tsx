@@ -4,6 +4,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { serviceQuery } from "../api/queries";
 import { Chart, type ChartSeries } from "../components/Chart";
+import { CheckList } from "../components/CheckList";
 import { ErrorList } from "../components/ErrorList";
 import { LogView } from "../components/LogView";
 import { PageState } from "../components/PageState";
@@ -107,6 +108,12 @@ export function ServicePage() {
               </dd>
             </div>
           </dl>
+          {q.data.checks.length > 0 && (
+            <>
+              <h2>{copy.checks.title}</h2>
+              <CheckList checks={q.data.checks} ctx={ctx} />
+            </>
+          )}
           {q.data.series.length === 0 ? (
             <p className="muted">{m.noSeries}</p>
           ) : (

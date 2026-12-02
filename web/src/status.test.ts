@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import type { HostView, ServiceView } from "./api/types";
+import type { CheckView, HostView, ServiceView } from "./api/types";
 import { copy } from "./copy";
 import {
+  checkShown,
   displayLabel,
   displayStatus,
   problemsFor,
@@ -39,6 +40,7 @@ const host = (over: Partial<HostView>): HostView => ({
   load1: 0,
   numCpu: 4,
   cpuSpark: [],
+  checks: [],
   ...over,
 });
 
@@ -110,6 +112,7 @@ const app = (project: string, services: ServiceView[]): AppView => ({
   revision: "r",
   status: "ok",
   services,
+  checks: [],
 });
 
 test("problemsFor lists a down app", () => {
@@ -158,4 +161,55 @@ test("old data lists every host and no app", () => {
   const p = problemsFor([app("a", [service({})])], [host({})], true);
   expect(p.apps).toEqual([]);
   expect(p.hosts).toHaveLength(1);
+});
+
+const check = (over: Partial<CheckView>): CheckView => ({
+  id: "afraz-http",
+  label: "Afraz health",
+  host: "h1",
+  project: "afraz",
+  service: "web",
+  status: "ok",
+  summary: "HTTP 200",
+  detail: "",
+  metrics: {},
+  updatedAt: "2026-12-02T10:00:00Z",
+  stale: false,
+  ...over,
+});
+
+test("checkShown trusts a result only while its host is fresh", () => {
+  expect(checkShown(check({}), host({}), false)).toBe("ok");
+  expect(checkShown(check({ status: "down" }), host({}), false)).toBe("down");
+  expect(checkShown(check({}), host({ stale: true }), false)).toBe("unknown");
+  expect(checkShown(check({}), host({}), true)).toBe("unknown");
+  expect(checkShown(check({}), undefined, false)).toBe("unknown");
+});
+
+test("problemsFor lists failing checks of apps and hosts, not warnings", () => {
+  const apps = [
+    {
+      ...app("afraz", [service({})]),
+      checks: [
+        check({ id: "b", label: "B", status: "down" }),
+        check({ id: "w", label: "W", status: "warn" }),
+        check({ id: "a", label: "A", status: "down" }),
+      ],
+    },
+  ];
+  const hostWithCheck = host({
+    checks: [
+      check({ id: "runner", label: "Runner", project: "", status: "down" }),
+    ],
+  });
+  const p = problemsFor(apps, [hostWithCheck], false);
+  expect(p.checks.map((c) => c.id)).toEqual(["a", "b", "runner"]);
+  expect(p.apps).toEqual([]);
+});
+
+test("problemsFor does not list checks of a silent host; the host is listed", () => {
+  const apps = [{ ...app("afraz", []), checks: [check({ status: "down" })] }];
+  const p = problemsFor(apps, [host({ stale: true })], false);
+  expect(p.checks).toEqual([]);
+  expect(p.hosts.length).toBe(1);
 });
