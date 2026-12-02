@@ -14,5 +14,18 @@ First release will be `v0.1.0`; move these entries under that heading when taggi
   Service, Logs, Errors and Host screens; UI built on SakaniUI.
 - M2 risweb checks: HTTP and certificate, RabbitMQ queues, runner units and
   the Django exec checks, shown on Overview, App, Service and Host screens.
+- M3 `risdb` agent: systemd unit states, PostgreSQL statistics over the local
+  socket, journald logs of service units (read with `journalctl` and a fixed
+  argument list; the `nojournal` build tag removes it), and the PostgreSQL and
+  backup checks. Database page, a Units panel on the host page, and unit logs
+  in Logs.
+- `didban keys add-agent` issues a certificate for another agent from the
+  existing CA, so a host can be added without replacing any certificate.
+- M4 Telegram alerts: the twelve rules of the design spec with editable
+  thresholds, one message on firing and one on recovery, reminders every 2 h,
+  grouping, mutes (per rule, per alert, until resolved), history, and a daily
+  summary. Alerts and Settings pages (Telegram target, thresholds, change
+  password); the bot token and proxy credentials are write-only. New hub config
+  fields `public_url`, `timezone` and `heartbeat_at`.
 - README, CI workflow, tagged-release workflow (binaries, SHA256SUMS, GHCR
   image), Dependabot configuration, PR and issue templates.
