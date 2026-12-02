@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+)
 
 // ServerPKI is the agent's server identity and the CA that signs the hub certificate.
 type ServerPKI struct {
@@ -35,14 +38,21 @@ type Checks struct {
 // Any reports whether at least one check capability is enabled.
 func (c Checks) Any() bool { return c.HTTP || c.Systemd || c.Exec || c.RabbitMQ != nil }
 
+// unitPatternRE limits unit patterns to the characters of a unit name plus
+// the glob characters systemd understands.
+var unitPatternRE = regexp.MustCompile(`^[A-Za-z0-9@._:*?-]{1,128}$`)
+
 // Agent is the agent configuration.
 type Agent struct {
-	Name     string    `json:"name"`
-	Listen   string    `json:"listen"`
-	ProcRoot string    `json:"proc_root"`
-	Docker   bool      `json:"docker"`
-	Checks   Checks    `json:"checks"`
-	TLS      ServerPKI `json:"tls"`
+	Name     string `json:"name"`
+	Listen   string `json:"listen"`
+	ProcRoot string `json:"proc_root"`
+	Docker   bool   `json:"docker"`
+	Checks   Checks `json:"checks"`
+	// Units are glob patterns of the systemd units to report, for example
+	// "postgresql@16-main.service" or "afraz-backup-*". Empty means none.
+	Units []string  `json:"units"`
+	TLS   ServerPKI `json:"tls"`
 }
 
 // LoadAgent reads, defaults and validates the agent configuration at path.
@@ -67,6 +77,11 @@ func LoadAgent(path string) (Agent, error) {
 	}
 	if _, _, err := ParseAddress(a.Listen); err != nil {
 		return Agent{}, fmt.Errorf("agent config %s: listen: %w", path, err)
+	}
+	for i, u := range a.Units {
+		if !unitPatternRE.MatchString(u) {
+			return Agent{}, fmt.Errorf("agent config %s: units[%d] %q is not a unit name pattern", path, i, u)
+		}
 	}
 	if a.Checks.Exec && !a.Docker {
 		return Agent{}, fmt.Errorf("agent config %s: checks.exec needs docker to be true", path)

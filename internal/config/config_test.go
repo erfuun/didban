@@ -169,3 +169,18 @@ func TestLoadAgentChecksValidation(t *testing.T) {
 		t.Error("unknown check capability must be rejected")
 	}
 }
+
+func TestLoadAgentUnitPatterns(t *testing.T) {
+	with := func(units string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "units": `+units+`,`, 1)
+	}
+	a, err := LoadAgent(writeFile(t, with(`["postgresql@16-main.service", "afraz-backup-*", "afraz-pgbackrest-?.timer"]`)))
+	if err != nil || len(a.Units) != 3 {
+		t.Fatalf("units = %v, %v", a.Units, err)
+	}
+	for _, bad := range []string{`["a b"]`, `["x;y"]`, `[""]`, `["../x"]`, `["a\\b"]`} {
+		if _, err := LoadAgent(writeFile(t, with(bad))); err == nil || !strings.Contains(err.Error(), "units[0]") {
+			t.Errorf("%s: err = %v", bad, err)
+		}
+	}
+}

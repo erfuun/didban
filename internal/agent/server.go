@@ -36,7 +36,14 @@ type CheckSource interface {
 	Results() []agentapi.CheckResult
 }
 
+// UnitSource lists the configured systemd units. A nil UnitSource means the
+// agent reports no units.
+type UnitSource interface {
+	Units(ctx context.Context) ([]agentapi.Unit, error)
+}
+
 type server struct {
+	units  UnitSource
 	name   string
 	docker DockerSource
 	checks CheckSource // nil when no check capability is enabled
@@ -50,16 +57,35 @@ type server struct {
 // other methods with 405. The agent has no write or exec endpoints.
 // checkSrc may be nil: the endpoint then lists no checks.
 func NewServer(name string, hostR HostReader, dockerSrc DockerSource, checkSrc ...CheckSource) http.Handler {
-	s := &server{name: name, host: hostR, docker: dockerSrc}
-	if len(checkSrc) > 0 {
-		s.checks = checkSrc[0]
+	return NewServerWith(Options{Name: name, Host: hostR, Docker: dockerSrc, Checks: first(checkSrc)})
+}
+
+func first(cs []CheckSource) CheckSource {
+	if len(cs) > 0 {
+		return cs[0]
 	}
+	return nil
+}
+
+// Options wires an agent server. Host is required; every other source may be nil.
+type Options struct {
+	Name   string
+	Host   HostReader
+	Docker DockerSource
+	Checks CheckSource
+	Units  UnitSource
+}
+
+// NewServerWith returns the agent API handler for opt.
+func NewServerWith(opt Options) http.Handler {
+	s := &server{name: opt.Name, host: opt.Host, docker: opt.Docker, checks: opt.Checks, units: opt.Units}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/info", getOnly(s.info))
 	mux.HandleFunc("/v1/snapshot", getOnly(s.snapshot))
 	mux.HandleFunc("/v1/streams", getOnly(s.streams))
 	mux.HandleFunc("/v1/logs", getOnly(s.logs))
 	mux.HandleFunc("/v1/checks", getOnly(s.checkResults))
+	mux.HandleFunc("/v1/units", getOnly(s.unitStates))
 	return mux
 }
 
@@ -95,6 +121,9 @@ func (s *server) info(w http.ResponseWriter, _ *http.Request) {
 	if s.checks != nil {
 		caps = append(caps, "checks")
 	}
+	if s.units != nil {
+		caps = append(caps, "units")
+	}
 	writeJSON(w, agentapi.Info{Name: s.name, Version: agentapi.Version, Capabilities: caps})
 }
 
@@ -103,6 +132,21 @@ func (s *server) checkResults(w http.ResponseWriter, _ *http.Request) {
 	if s.checks != nil {
 		if rs := s.checks.Results(); rs != nil {
 			out = rs
+		}
+	}
+	writeJSON(w, out)
+}
+
+func (s *server) unitStates(w http.ResponseWriter, r *http.Request) {
+	out := []agentapi.Unit{}
+	if s.units != nil {
+		us, err := s.units.Units(r.Context())
+		if err != nil {
+			fail(w, "list units", err)
+			return
+		}
+		if us != nil {
+			out = us
 		}
 	}
 	writeJSON(w, out)

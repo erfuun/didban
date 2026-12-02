@@ -118,3 +118,22 @@ type CheckResult struct {
 
 // MaxCheckDetail bounds CheckResult.Detail in bytes.
 const MaxCheckDetail = 16 << 10
+
+// Unit is the state of one systemd unit, served in a list by GET /v1/units.
+// A time that never happened is the zero time.
+type Unit struct {
+	Name        string `json:"name"` // full unit name, e.g. afraz-backup-full.service
+	Kind        string `json:"kind"` // service, timer or other
+	Description string `json:"description"`
+	Active      string `json:"active"` // ActiveState: active, inactive, failed, activating, ...
+	Sub         string `json:"sub"`    // SubState: running, dead, failed, waiting, ...
+	// Result is a service's outcome of its last run: success, exit-code,
+	// timeout, signal, ... Empty for other kinds.
+	Result      string    `json:"result"`
+	ExitCode    int       `json:"exit_code"`   // services: status of the main process of the last run
+	StartedAt   time.Time `json:"started_at"`  // when the unit last became active
+	FinishedAt  time.Time `json:"finished_at"` // services: when the main process last exited
+	LastTrigger time.Time `json:"last_trigger"`
+	NextElapse  time.Time `json:"next_elapse"` // timers: when it fires next
+	Triggers    string    `json:"triggers"`    // timers: the unit it starts
+}

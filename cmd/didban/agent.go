@@ -17,6 +17,7 @@ import (
 	"didban/internal/agent/docker"
 	"didban/internal/agent/dockerexec"
 	"didban/internal/agent/host"
+	"didban/internal/agent/systemd"
 	"didban/internal/config"
 	"didban/internal/pki"
 )
@@ -91,12 +92,19 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		go runner.Run(ctx)
 	}
 
+	var unitSrc agent.UnitSource // stays a nil interface when no units are configured
+	if len(cfg.Units) > 0 {
+		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units}
+	}
+
 	ln, err := agent.Listen(cfg.Listen)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
-		Handler:   agent.NewServer(cfg.Name, hostR, dockerSrc, checkSrc),
+		Handler: agent.NewServerWith(agent.Options{
+			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc,
+		}),
 		TLSConfig: tlsCfg,
 		// No WriteTimeout: log follows are long-lived.
 		ReadHeaderTimeout: 10 * time.Second,

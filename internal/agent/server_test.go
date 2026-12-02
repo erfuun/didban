@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -364,5 +365,41 @@ func TestChecksEndpoint(t *testing.T) {
 		if rec := get(t, h, m, "/v1/checks"); rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s /v1/checks = %d", m, rec.Code)
 		}
+	}
+}
+
+type fakeUnits struct {
+	us  []agentapi.Unit
+	err error
+}
+
+func (f fakeUnits) Units(context.Context) ([]agentapi.Unit, error) { return f.us, f.err }
+
+func TestUnitsEndpoint(t *testing.T) {
+	h := NewServerWith(Options{Name: "db1", Host: fakeHost{}})
+	rec := get(t, h, http.MethodGet, "/v1/units")
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("no source: %d %q", rec.Code, rec.Body.String())
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); strings.Contains(info.Body.String(), "units") {
+		t.Errorf("units advertised without a source: %s", info.Body.String())
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Units: fakeUnits{us: []agentapi.Unit{{Name: "postgresql@16-main.service", Active: "active"}}}})
+	var got []agentapi.Unit
+	if err := json.Unmarshal(get(t, h, http.MethodGet, "/v1/units").Body.Bytes(), &got); err != nil || len(got) != 1 || got[0].Active != "active" {
+		t.Errorf("units = %v, %v", got, err)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"units"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+	if rec := get(t, h, http.MethodPost, "/v1/units"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST = %d", rec.Code)
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Units: fakeUnits{err: errors.New("secret bus path")}})
+	rec = get(t, h, http.MethodGet, "/v1/units")
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "secret") {
+		t.Errorf("error = %d %q", rec.Code, rec.Body.String())
 	}
 }

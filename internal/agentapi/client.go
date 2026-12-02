@@ -123,6 +123,13 @@ func (c *Client) Checks(ctx context.Context) ([]CheckResult, error) {
 	return v, err
 }
 
+// Units fetches GET /v1/units: the state of the systemd units the agent reports.
+func (c *Client) Units(ctx context.Context) ([]Unit, error) {
+	var v []Unit
+	err := c.getJSON(ctx, "/v1/units", &v)
+	return v, err
+}
+
 // ErrLineTooLong is returned by Next for a line longer than the client
 // accepts. The line has been skipped; Next may be called again.
 var ErrLineTooLong = errors.New("log line too long; skipped")
