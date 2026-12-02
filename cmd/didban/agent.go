@@ -77,6 +77,13 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		if cfg.Checks.Systemd {
 			deps.Units = checks.DBusUnits{}
 		}
+		if cfg.Checks.Backups {
+			deps.BackupUnits = systemd.Reader{Bus: systemd.DBus{}, Patterns: checks.BackupPatterns}
+		}
+		if cfg.Checks.Postgres {
+			pgc := postgres.Config{SocketDir: cfg.Postgres.SocketDir, Port: cfg.Postgres.Port, User: cfg.Postgres.User, Database: cfg.Postgres.Database}
+			deps.PGPing = func(ctx context.Context) error { return postgres.Ping(ctx, pgc) }
+		}
 		if cfg.Checks.Exec {
 			// Fails at startup, not at the first run, in a noexec build.
 			ex, err := dockerexec.New()

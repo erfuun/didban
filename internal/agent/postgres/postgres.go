@@ -246,3 +246,23 @@ func (c *Collector) Postgres() (agentapi.Postgres, bool) {
 	}
 	return *c.latest, true
 }
+
+// Ping connects and runs SELECT 1: the "PostgreSQL is up" check.
+func Ping(ctx context.Context, cfg Config) error {
+	cc, err := cfg.connConfig()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, collectTimeout)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, cc)
+	if err != nil {
+		return errors.New(shorten(err))
+	}
+	defer conn.Close(context.Background())
+	var one int
+	if err := conn.QueryRow(ctx, `SELECT 1`).Scan(&one); err != nil {
+		return errors.New(shorten(err))
+	}
+	return nil
+}

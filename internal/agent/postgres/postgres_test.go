@@ -176,3 +176,17 @@ func TestCollectCannotWrite(t *testing.T) {
 		t.Errorf("the monitoring role must not read table data, got %v", err)
 	}
 }
+
+func TestPing(t *testing.T) {
+	dir := testDir(t)
+	if err := Ping(context.Background(), Config{SocketDir: dir, User: "didban", Database: "postgres"}); err != nil {
+		t.Errorf("ping a running server: %v", err)
+	}
+	err := Ping(context.Background(), Config{SocketDir: t.TempDir(), User: "didban", Database: "postgres"})
+	if err == nil || len(err.Error()) > maxErrText {
+		t.Errorf("ping with no server: %v", err)
+	}
+	if err := Ping(context.Background(), Config{SocketDir: dir, User: "nobody_here", Database: "postgres"}); err == nil {
+		t.Error("an unknown role must fail")
+	}
+}

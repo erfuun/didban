@@ -217,3 +217,16 @@ func TestLoadAgentJournalNeedsUnits(t *testing.T) {
 		t.Errorf("a = %+v, err = %v", a.Journal, err)
 	}
 }
+
+func TestLoadAgentChecksPostgresNeedsBlock(t *testing.T) {
+	with := func(extra string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, `+extra+`,`, 1)
+	}
+	if _, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true}`))); err == nil || !strings.Contains(err.Error(), "checks.postgres needs") {
+		t.Errorf("err = %v", err)
+	}
+	a, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true, "backups": true}, "postgres": {}`)))
+	if err != nil || !a.Checks.Postgres || !a.Checks.Backups || !a.Checks.Any() {
+		t.Errorf("a = %+v, err = %v", a.Checks, err)
+	}
+}

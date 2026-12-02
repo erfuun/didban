@@ -32,12 +32,20 @@ type Checks struct {
 	// Exec enables the compiled-in commands run inside containers. It needs
 	// Docker, and an agent built with the noexec tag refuses to start with it.
 	Exec bool `json:"exec"`
+	// Postgres enables the "PostgreSQL is up" check. It needs the top-level
+	// postgres block.
+	Postgres bool `json:"postgres"`
+	// Backups enables the check of the backup units (afraz-pgbackrest-*,
+	// afraz-backup-*). It reads systemd over D-Bus.
+	Backups bool `json:"backups"`
 	// RabbitMQ enables the queue check when set.
 	RabbitMQ *RabbitMQ `json:"rabbitmq"`
 }
 
 // Any reports whether at least one check capability is enabled.
-func (c Checks) Any() bool { return c.HTTP || c.Systemd || c.Exec || c.RabbitMQ != nil }
+func (c Checks) Any() bool {
+	return c.HTTP || c.Systemd || c.Exec || c.Postgres || c.Backups || c.RabbitMQ != nil
+}
 
 // Postgres says how the agent reaches the local PostgreSQL over its unix
 // socket. The role needs pg_monitor and nothing else.
@@ -117,6 +125,9 @@ func LoadAgent(path string) (Agent, error) {
 		if !identRE.MatchString(pg.User) || !identRE.MatchString(pg.Database) {
 			return Agent{}, fmt.Errorf("agent config %s: postgres.user and postgres.database must be plain names", path)
 		}
+	}
+	if a.Checks.Postgres && a.Postgres == nil {
+		return Agent{}, fmt.Errorf("agent config %s: checks.postgres needs the postgres block", path)
 	}
 	if a.Journal && len(a.Units) == 0 {
 		return Agent{}, fmt.Errorf("agent config %s: journal needs units to be set", path)
