@@ -31,8 +31,12 @@ import (
 
 const (
 	pollInterval = 15 * time.Second
-	// lokiBuffer bounds undelivered Loki entries held in memory.
-	lokiBuffer = 50_000
+	// lokiBuffer and lokiBufferBytes bound undelivered Loki entries held in
+	// memory, by count and by line plus label bytes.
+	lokiBuffer      = 10_000
+	lokiBufferBytes = 64 << 20
+	// lokiDropReportEvery is how often a growing Loki drop count is logged.
+	lokiDropReportEvery = time.Minute
 )
 
 func cmdHub(args []string, _, stderr io.Writer) int {
@@ -108,7 +112,8 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 	state := &collect.State{}
 	fanout := &live.Fanout[collect.LogEvent]{}
 	// No client Timeout: each push attempt and each query has its own deadline.
-	pusher := loki.NewPusher(cfg.LokiURL, &http.Client{}, lokiBuffer)
+	pusher := loki.NewPusher(cfg.LokiURL, &http.Client{}, lokiBuffer, lokiBufferBytes)
+	pusher.Log = log
 	querier := loki.NewQuerier(cfg.LokiURL, &http.Client{})
 	sink := &collect.Sink{
 		Loki: pusher, Errors: st, Live: fanout, Log: log,
@@ -134,6 +139,13 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 	go func() {
 		defer close(pushDone)
 		pusher.Run(pushCtx)
+	}()
+	reportDone := make(chan struct{})
+	go func() {
+		defer close(reportDone)
+		t := time.NewTicker(lokiDropReportEvery)
+		defer t.Stop()
+		reportLokiDrops(pushCtx, t.C, pusher.Dropped, log)
 	}()
 
 	srv := &http.Server{
@@ -173,8 +185,26 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 	collectors.Wait()
 	stopPush()
 	<-pushDone
+	<-reportDone
 	log.Info("hub stopped")
 	return runErr
+}
+
+// reportLokiDrops logs the Loki drop total on each tick while it grows, so
+// lost log entries show up in the hub log rather than only in a counter.
+func reportLokiDrops(ctx context.Context, tick <-chan time.Time, dropped func() uint64, log *slog.Logger) {
+	var last uint64
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+		if d := dropped(); d != last {
+			log.Warn("loki entries dropped", "total", d, "new", d-last)
+			last = d
+		}
+	}
 }
 
 // hubAgents builds one mTLS client per configured agent. Each agent's

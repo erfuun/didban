@@ -56,9 +56,13 @@ type Entry struct {
 
 // Pusher buffers entries and delivers them to Loki in batches.
 type Pusher struct {
+	// Log receives delivery problems; nil uses slog.Default().
+	Log *slog.Logger
+
 	url         string
 	hc          *http.Client
 	maxBuffered int
+	maxBytes    int
 
 	flushEvery, backoffMin, backoffMax, finalTimeout, attemptTimeout time.Duration
 	maxBatchBytes                                                    int
@@ -66,36 +70,55 @@ type Pusher struct {
 	mu      sync.Mutex
 	buf     []Entry
 	pending []Entry // batch being delivered; still counts as buffered
+	bytes   int     // size of buf and pending, see entrySize
 	dropped atomic.Uint64
 	kick    chan struct{}
+
+	failingSince time.Time // start of the current delivery outage; Run goroutine only
 }
 
-// NewPusher returns a Pusher that holds at most maxBuffered undelivered entries.
-func NewPusher(baseURL string, hc *http.Client, maxBuffered int) *Pusher {
+// NewPusher returns a Pusher that holds at most maxBuffered undelivered
+// entries, and at most maxBytes of them as counted by entrySize.
+func NewPusher(baseURL string, hc *http.Client, maxBuffered, maxBytes int) *Pusher {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
 	return &Pusher{
-		url: strings.TrimRight(baseURL, "/") + "/loki/api/v1/push", hc: hc, maxBuffered: maxBuffered,
+		url: strings.TrimRight(baseURL, "/") + "/loki/api/v1/push", hc: hc, maxBuffered: maxBuffered, maxBytes: maxBytes,
 		flushEvery: defaultFlushEvery, backoffMin: defaultBackoffMin, backoffMax: defaultBackoffMax,
 		finalTimeout: defaultFinalFlush, attemptTimeout: defaultAttempt, maxBatchBytes: defaultBatchBytes,
 		kick: make(chan struct{}, 1),
 	}
 }
 
+func (p *Pusher) logger() *slog.Logger {
+	if p.Log != nil {
+		return p.Log
+	}
+	return slog.Default()
+}
+
+// entrySize approximates the memory an entry holds: its line and label values.
+func entrySize(e Entry) int {
+	l := e.Labels
+	return len(e.Line) + len(l.Host) + len(l.Project) + len(l.Service) + len(l.Container) + len(l.Source)
+}
+
 // Dropped returns how many entries were discarded (buffer full or rejected by Loki).
 func (p *Pusher) Dropped() uint64 { return p.dropped.Load() }
 
 // Add queues an entry. It returns false, and counts a drop, when the buffer
-// (including entries in flight) is full.
+// (including entries in flight) is full by count or by bytes.
 func (p *Pusher) Add(e Entry) bool {
+	size := entrySize(e)
 	p.mu.Lock()
-	if len(p.buf)+len(p.pending) >= p.maxBuffered {
+	if len(p.buf)+len(p.pending) >= p.maxBuffered || p.bytes+size > p.maxBytes {
 		p.mu.Unlock()
 		p.dropped.Add(1)
 		return false
 	}
 	p.buf = append(p.buf, e)
+	p.bytes += size
 	full := len(p.buf) >= batchSize
 	p.mu.Unlock()
 	if full {
@@ -147,6 +170,9 @@ func (p *Pusher) next() []Entry {
 
 func (p *Pusher) release() {
 	p.mu.Lock()
+	for _, e := range p.pending {
+		p.bytes -= entrySize(e)
+	}
 	p.pending = nil
 	p.mu.Unlock()
 }
@@ -162,6 +188,7 @@ func (p *Pusher) drain(ctx context.Context) {
 		for {
 			retry, err := p.post(ctx, batch)
 			if err == nil {
+				p.noteRecovered()
 				p.release()
 				break
 			}
@@ -170,6 +197,7 @@ func (p *Pusher) drain(ctx context.Context) {
 				p.release()
 				break
 			}
+			p.noteFailing(err)
 			select {
 			case <-ctx.Done():
 				return // the batch stays pending for the final flush
@@ -194,9 +222,10 @@ func (p *Pusher) finalFlush() {
 			// Giving up: whatever is left will never be delivered.
 			p.mu.Lock()
 			lost := len(p.pending) + len(p.buf)
-			p.pending, p.buf = nil, nil
+			p.pending, p.buf, p.bytes = nil, nil, 0
 			p.mu.Unlock()
 			p.dropped.Add(uint64(lost))
+			p.logger().Warn("loki final flush failed; entries lost", "url", p.url, "lost", lost, "err", err)
 			return
 		}
 		if err != nil {
@@ -204,6 +233,30 @@ func (p *Pusher) finalFlush() {
 		}
 		p.release()
 	}
+}
+
+// noteFailing logs the first retryable failure of an outage with its cause.
+// The cause may name the Loki URL, which is fine in the server log; request
+// bodies and log lines are never logged.
+func (p *Pusher) noteFailing(err error) {
+	if !p.failingSince.IsZero() {
+		return
+	}
+	p.failingSince = time.Now()
+	p.mu.Lock()
+	buffered := len(p.buf) + len(p.pending)
+	p.mu.Unlock()
+	p.logger().Warn("loki push failing; retrying with backoff", "url", p.url, "err", err, "buffered", buffered)
+}
+
+// noteRecovered logs the end of an outage once a push succeeds again.
+func (p *Pusher) noteRecovered() {
+	if p.failingSince.IsZero() {
+		return
+	}
+	p.logger().Info("loki push recovered", "url", p.url,
+		"down_for", time.Since(p.failingSince).Round(time.Second), "dropped_total", p.Dropped())
+	p.failingSince = time.Time{}
 }
 
 type pushStream struct {
@@ -235,7 +288,8 @@ func buildPushBody(batch []Entry) ([]byte, error) {
 
 // post sends one batch. retry reports whether a failure is worth retrying:
 // network errors, 429 and 5xx are; other 4xx answers never succeed.
-// Neither log lines nor response bodies are ever logged.
+// The error keeps the transport cause for the server log only; neither log
+// lines nor response bodies are ever logged.
 func (p *Pusher) post(ctx context.Context, batch []Entry) (retry bool, err error) {
 	body, err := buildPushBody(batch)
 	if err != nil {
@@ -251,7 +305,7 @@ func (p *Pusher) post(ctx context.Context, batch []Entry) (retry bool, err error
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		return true, fmt.Errorf("loki push: %w", stripURL(err))
+		return true, fmt.Errorf("loki push: %w", err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
@@ -261,7 +315,7 @@ func (p *Pusher) post(ctx context.Context, batch []Entry) (retry bool, err error
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		return true, fmt.Errorf("loki push: status %d", resp.StatusCode)
 	default:
-		slog.Warn("loki rejected a batch; dropping it", "status", resp.StatusCode, "entries", len(batch))
+		p.logger().Warn("loki rejected a batch; dropping it", "status", resp.StatusCode, "entries", len(batch))
 		return false, fmt.Errorf("loki push: status %d", resp.StatusCode)
 	}
 }

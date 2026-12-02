@@ -177,7 +177,8 @@ func (ps *pushServer) next(t *testing.T) map[string]any {
 }
 
 func fastPusher(url string, max int) *Pusher {
-	p := NewPusher(url, nil, max)
+	p := NewPusher(url, nil, max, 1<<30)
+	p.Log = slog.New(slog.DiscardHandler)
 	p.flushEvery = time.Millisecond
 	p.backoffMin = time.Millisecond
 	p.backoffMax = 4 * time.Millisecond
@@ -271,7 +272,7 @@ func TestPusherGroupsStreamsAndSendsMeta(t *testing.T) {
 }
 
 func TestPusherDropsWhenFull(t *testing.T) {
-	p := NewPusher("http://127.0.0.1:1", nil, 3)
+	p := NewPusher("http://127.0.0.1:1", nil, 3, 1<<30)
 	falses := 0
 	for i := 0; i < 5; i++ {
 		if !p.Add(Entry{Labels: Labels{Host: "h"}, Time: t0, Line: "x"}) {

@@ -171,3 +171,34 @@ func TestRunHubServesTLSAndStopsStreamsOnCancel(t *testing.T) {
 	// The stream must have ended with the server; a live one would block here.
 	_, _ = io.Copy(io.Discard, br)
 }
+
+// Loki drops are logged on a tick only when the total has grown since the
+// last report.
+func TestReportLokiDropsLogsOnlyChanges(t *testing.T) {
+	totals := []uint64{0, 5, 5, 8}
+	i := 0
+	dropped := func() uint64 { v := totals[i]; i++; return v }
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	}))
+	tick := make(chan time.Time)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); reportLokiDrops(ctx, tick, dropped, log) }()
+	for range totals {
+		tick <- time.Time{}
+	}
+	cancel()
+	<-done
+	want := "level=WARN msg=\"loki entries dropped\" total=5 new=5\n" +
+		"level=WARN msg=\"loki entries dropped\" total=8 new=3\n"
+	if out.String() != want {
+		t.Fatalf("log =\n%s\nwant\n%s", out.String(), want)
+	}
+}
