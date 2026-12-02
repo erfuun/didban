@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,6 +61,7 @@ type Pusher struct {
 	Log *slog.Logger
 
 	url         string
+	logURL      string // url with any password masked; the only form that is logged
 	hc          *http.Client
 	maxBuffered int
 	maxBytes    int
@@ -83,12 +85,23 @@ func NewPusher(baseURL string, hc *http.Client, maxBuffered, maxBytes int) *Push
 	if hc == nil {
 		hc = http.DefaultClient
 	}
+	pushURL := strings.TrimRight(baseURL, "/") + "/loki/api/v1/push"
 	return &Pusher{
-		url: strings.TrimRight(baseURL, "/") + "/loki/api/v1/push", hc: hc, maxBuffered: maxBuffered, maxBytes: maxBytes,
+		url: pushURL, logURL: redactURL(pushURL), hc: hc, maxBuffered: maxBuffered, maxBytes: maxBytes,
 		flushEvery: defaultFlushEvery, backoffMin: defaultBackoffMin, backoffMax: defaultBackoffMax,
 		finalTimeout: defaultFinalFlush, attemptTimeout: defaultAttempt, maxBatchBytes: defaultBatchBytes,
 		kick: make(chan struct{}, 1),
 	}
+}
+
+// redactURL masks the password of a URL that carries userinfo. An
+// unparsable URL is not echoed at all, since it may still hold a secret.
+func redactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(invalid URL)"
+	}
+	return u.Redacted()
 }
 
 func (p *Pusher) logger() *slog.Logger {
@@ -225,7 +238,7 @@ func (p *Pusher) finalFlush() {
 			p.pending, p.buf, p.bytes = nil, nil, 0
 			p.mu.Unlock()
 			p.dropped.Add(uint64(lost))
-			p.logger().Warn("loki final flush failed; entries lost", "url", p.url, "lost", lost, "err", err)
+			p.logger().Warn("loki final flush failed; entries lost", "url", p.logURL, "lost", lost, "err", err)
 			return
 		}
 		if err != nil {
@@ -236,8 +249,8 @@ func (p *Pusher) finalFlush() {
 }
 
 // noteFailing logs the first retryable failure of an outage with its cause.
-// The cause may name the Loki URL, which is fine in the server log; request
-// bodies and log lines are never logged.
+// The cause may name the Loki URL, which is fine in the server log once its
+// password is masked; request bodies and log lines are never logged.
 func (p *Pusher) noteFailing(err error) {
 	if !p.failingSince.IsZero() {
 		return
@@ -246,7 +259,7 @@ func (p *Pusher) noteFailing(err error) {
 	p.mu.Lock()
 	buffered := len(p.buf) + len(p.pending)
 	p.mu.Unlock()
-	p.logger().Warn("loki push failing; retrying with backoff", "url", p.url, "err", err, "buffered", buffered)
+	p.logger().Warn("loki push failing; retrying with backoff", "url", p.logURL, "err", err, "buffered", buffered)
 }
 
 // noteRecovered logs the end of an outage once a push succeeds again.
@@ -254,7 +267,7 @@ func (p *Pusher) noteRecovered() {
 	if p.failingSince.IsZero() {
 		return
 	}
-	p.logger().Info("loki push recovered", "url", p.url,
+	p.logger().Info("loki push recovered", "url", p.logURL,
 		"down_for", time.Since(p.failingSince).Round(time.Second), "dropped_total", p.Dropped())
 	p.failingSince = time.Time{}
 }
