@@ -42,7 +42,14 @@ type UnitSource interface {
 	Units(ctx context.Context) ([]agentapi.Unit, error)
 }
 
+// PostgresSource holds the latest PostgreSQL statistics; false means none has
+// been collected yet.
+type PostgresSource interface {
+	Postgres() (agentapi.Postgres, bool)
+}
+
 type server struct {
+	pg     PostgresSource
 	units  UnitSource
 	name   string
 	docker DockerSource
@@ -74,11 +81,13 @@ type Options struct {
 	Docker DockerSource
 	Checks CheckSource
 	Units  UnitSource
+	// Postgres is nil on hosts without a database.
+	Postgres PostgresSource
 }
 
 // NewServerWith returns the agent API handler for opt.
 func NewServerWith(opt Options) http.Handler {
-	s := &server{name: opt.Name, host: opt.Host, docker: opt.Docker, checks: opt.Checks, units: opt.Units}
+	s := &server{name: opt.Name, host: opt.Host, docker: opt.Docker, checks: opt.Checks, units: opt.Units, pg: opt.Postgres}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/info", getOnly(s.info))
 	mux.HandleFunc("/v1/snapshot", getOnly(s.snapshot))
@@ -86,6 +95,7 @@ func NewServerWith(opt Options) http.Handler {
 	mux.HandleFunc("/v1/logs", getOnly(s.logs))
 	mux.HandleFunc("/v1/checks", getOnly(s.checkResults))
 	mux.HandleFunc("/v1/units", getOnly(s.unitStates))
+	mux.HandleFunc("/v1/postgres", getOnly(s.postgres))
 	return mux
 }
 
@@ -124,6 +134,9 @@ func (s *server) info(w http.ResponseWriter, _ *http.Request) {
 	if s.units != nil {
 		caps = append(caps, "units")
 	}
+	if s.pg != nil {
+		caps = append(caps, "postgres")
+	}
 	writeJSON(w, agentapi.Info{Name: s.name, Version: agentapi.Version, Capabilities: caps})
 }
 
@@ -150,6 +163,19 @@ func (s *server) unitStates(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, out)
+}
+
+func (s *server) postgres(w http.ResponseWriter, _ *http.Request) {
+	if s.pg == nil {
+		http.Error(w, "postgres is not configured", http.StatusNotFound)
+		return
+	}
+	p, ok := s.pg.Postgres()
+	if !ok {
+		http.Error(w, "no postgres statistics yet", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, p)
 }
 
 func (s *server) snapshot(w http.ResponseWriter, r *http.Request) {

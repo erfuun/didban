@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // ServerPKI is the agent's server identity and the CA that signs the hub certificate.
@@ -38,6 +39,18 @@ type Checks struct {
 // Any reports whether at least one check capability is enabled.
 func (c Checks) Any() bool { return c.HTTP || c.Systemd || c.Exec || c.RabbitMQ != nil }
 
+// Postgres says how the agent reaches the local PostgreSQL over its unix
+// socket. The role needs pg_monitor and nothing else.
+type Postgres struct {
+	SocketDir string `json:"socket_dir"` // default /var/run/postgresql
+	Port      uint16 `json:"port"`       // default 5432; part of the socket's file name
+	User      string `json:"user"`       // default didban
+	Database  string `json:"database"`   // default postgres
+}
+
+// identRE limits role and database names to what a config has any reason to hold.
+var identRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$-]{0,62}$`)
+
 // unitPatternRE limits unit patterns to the characters of a unit name plus
 // the glob characters systemd understands.
 var unitPatternRE = regexp.MustCompile(`^[A-Za-z0-9@._:*?-]{1,128}$`)
@@ -51,8 +64,10 @@ type Agent struct {
 	Checks   Checks `json:"checks"`
 	// Units are glob patterns of the systemd units to report, for example
 	// "postgresql@16-main.service" or "afraz-backup-*". Empty means none.
-	Units []string  `json:"units"`
-	TLS   ServerPKI `json:"tls"`
+	Units []string `json:"units"`
+	// Postgres, when set, makes the agent report PostgreSQL statistics.
+	Postgres *Postgres `json:"postgres"`
+	TLS      ServerPKI `json:"tls"`
 }
 
 // LoadAgent reads, defaults and validates the agent configuration at path.
@@ -81,6 +96,23 @@ func LoadAgent(path string) (Agent, error) {
 	for i, u := range a.Units {
 		if !unitPatternRE.MatchString(u) {
 			return Agent{}, fmt.Errorf("agent config %s: units[%d] %q is not a unit name pattern", path, i, u)
+		}
+	}
+	if pg := a.Postgres; pg != nil {
+		if pg.SocketDir == "" {
+			pg.SocketDir = "/var/run/postgresql"
+		}
+		if pg.User == "" {
+			pg.User = "didban"
+		}
+		if pg.Database == "" {
+			pg.Database = "postgres"
+		}
+		if !strings.HasPrefix(pg.SocketDir, "/") {
+			return Agent{}, fmt.Errorf("agent config %s: postgres.socket_dir %q must be an absolute path", path, pg.SocketDir)
+		}
+		if !identRE.MatchString(pg.User) || !identRE.MatchString(pg.Database) {
+			return Agent{}, fmt.Errorf("agent config %s: postgres.user and postgres.database must be plain names", path)
 		}
 	}
 	if a.Checks.Exec && !a.Docker {

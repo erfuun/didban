@@ -17,6 +17,7 @@ import (
 	"didban/internal/agent/docker"
 	"didban/internal/agent/dockerexec"
 	"didban/internal/agent/host"
+	"didban/internal/agent/postgres"
 	"didban/internal/agent/systemd"
 	"didban/internal/config"
 	"didban/internal/pki"
@@ -97,13 +98,22 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units}
 	}
 
+	var pgSrc agent.PostgresSource // stays a nil interface without a database
+	if pg := cfg.Postgres; pg != nil {
+		col := &postgres.Collector{Config: postgres.Config{
+			SocketDir: pg.SocketDir, Port: pg.Port, User: pg.User, Database: pg.Database,
+		}}
+		pgSrc = col
+		go col.Run(ctx)
+	}
+
 	ln, err := agent.Listen(cfg.Listen)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
 		Handler: agent.NewServerWith(agent.Options{
-			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc,
+			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc, Postgres: pgSrc,
 		}),
 		TLSConfig: tlsCfg,
 		// No WriteTimeout: log follows are long-lived.

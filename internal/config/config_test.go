@@ -184,3 +184,25 @@ func TestLoadAgentUnitPatterns(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAgentPostgresDefaultsAndValidation(t *testing.T) {
+	with := func(pg string) string {
+		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "postgres": `+pg+`,`, 1)
+	}
+	a, err := LoadAgent(writeFile(t, with(`{}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pg := a.Postgres; pg == nil || pg.SocketDir != "/var/run/postgresql" || pg.User != "didban" || pg.Database != "postgres" {
+		t.Errorf("defaults = %+v", a.Postgres)
+	}
+	for _, bad := range []string{`{"socket_dir": "run/pg"}`, `{"user": "a b"}`, `{"database": "x;drop"}`, `{"user": "1abc"}`} {
+		if _, err := LoadAgent(writeFile(t, with(bad))); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	a, err = LoadAgent(writeFile(t, agentOK))
+	if err != nil || a.Postgres != nil {
+		t.Errorf("no postgres block must stay nil: %+v %v", a.Postgres, err)
+	}
+}

@@ -137,3 +137,43 @@ type Unit struct {
 	NextElapse  time.Time `json:"next_elapse"` // timers: when it fires next
 	Triggers    string    `json:"triggers"`    // timers: the unit it starts
 }
+
+// MaxQueryText bounds the query text of a PGActivity in characters.
+const MaxQueryText = 200
+
+// PGActivity is one backend, as the longest query or transaction.
+type PGActivity struct {
+	DurationSec float64 `json:"duration_sec"`
+	State       string  `json:"state"`
+	Database    string  `json:"database"`
+	Application string  `json:"application"`
+	Query       string  `json:"query"` // the first MaxQueryText characters
+}
+
+// PGDatabase is one database's size and counters since the statistics reset.
+type PGDatabase struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	// CacheHitRatio is the share of block reads served from cache, 0 to 1;
+	// 1 when nothing was read.
+	CacheHitRatio float64 `json:"cache_hit_ratio"`
+	Deadlocks     int64   `json:"deadlocks"`
+	TempBytes     int64   `json:"temp_bytes"`
+}
+
+// Postgres is served by GET /v1/postgres. When Up is false only Error and
+// CollectedAt are meaningful.
+type Postgres struct {
+	Up             bool           `json:"up"`
+	Error          string         `json:"error"`
+	Version        string         `json:"version"`
+	MaxConnections int            `json:"max_connections"`
+	Connections    map[string]int `json:"connections"` // client backends by state
+	// IdleInTransaction counts backends idle in a transaction, aborted ones too.
+	IdleInTransaction int          `json:"idle_in_transaction"`
+	WaitingLocks      int          `json:"waiting_locks"`
+	LongestQuery      *PGActivity  `json:"longest_query"`
+	LongestXact       *PGActivity  `json:"longest_xact"`
+	Databases         []PGDatabase `json:"databases"`
+	CollectedAt       time.Time    `json:"collected_at"`
+}

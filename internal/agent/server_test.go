@@ -403,3 +403,37 @@ func TestUnitsEndpoint(t *testing.T) {
 		t.Errorf("error = %d %q", rec.Code, rec.Body.String())
 	}
 }
+
+type fakePG struct {
+	p  agentapi.Postgres
+	ok bool
+}
+
+func (f fakePG) Postgres() (agentapi.Postgres, bool) { return f.p, f.ok }
+
+func TestPostgresEndpoint(t *testing.T) {
+	h := NewServerWith(Options{Name: "db1", Host: fakeHost{}})
+	if rec := get(t, h, http.MethodGet, "/v1/postgres"); rec.Code != http.StatusNotFound {
+		t.Errorf("not configured = %d", rec.Code)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); strings.Contains(info.Body.String(), "postgres") {
+		t.Errorf("postgres advertised: %s", info.Body.String())
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Postgres: fakePG{}})
+	if rec := get(t, h, http.MethodGet, "/v1/postgres"); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("before the first collection = %d", rec.Code)
+	}
+
+	h = NewServerWith(Options{Name: "db1", Host: fakeHost{}, Postgres: fakePG{ok: true, p: agentapi.Postgres{Up: true, Version: "16.4", MaxConnections: 100}}})
+	var got agentapi.Postgres
+	if err := json.Unmarshal(get(t, h, http.MethodGet, "/v1/postgres").Body.Bytes(), &got); err != nil || !got.Up || got.MaxConnections != 100 {
+		t.Errorf("postgres = %+v, %v", got, err)
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"postgres"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+	if rec := get(t, h, http.MethodPut, "/v1/postgres"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("PUT = %d", rec.Code)
+	}
+}
