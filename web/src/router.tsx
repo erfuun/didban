@@ -8,6 +8,7 @@ import { EmptyState } from "@sakaniui/react";
 import { getMe } from "./api/client";
 import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
+import { AlertsPage } from "./pages/Alerts";
 import { AppPage } from "./pages/App";
 import { DatabasePage } from "./pages/Database";
 import { ErrorDetailPage } from "./pages/ErrorDetail";
@@ -24,6 +25,7 @@ import {
 } from "./routeSearch";
 import { Overview } from "./pages/Overview";
 import { ServicePage } from "./pages/Service";
+import { SettingsPage } from "./pages/Settings";
 
 function NotFound() {
   return (
@@ -97,6 +99,16 @@ const routes = [
     getParentRoute: () => shellRoute,
     path: "/database",
     component: DatabasePage,
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/alerts",
+    component: AlertsPage,
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/settings",
+    component: SettingsPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,

@@ -68,8 +68,10 @@ M1 delivers the agent, the hub, Docker log collection, error groups and the
 Overview, App, Service, Logs, Errors and Host screens. M2 adds the risweb
 checks of spec §7.4 (HTTP and certificate, RabbitMQ queues, runner units, the
 two Django exec checks), shown on the Overview, App, Service and Host
-screens; the PostgreSQL and backup checks wait for M3, and nothing alerts
-before M4. These parts of the design spec
+screens. M3 adds the `risdb` agent (units, PostgreSQL, journald logs), the
+PostgreSQL and backup checks and the Database page. M4 adds Telegram alerts
+(the rules of spec §10, mutes, history, the daily summary) and the Settings
+page. These parts of the design spec
 (`docs/superpowers/specs/2026-11-27-didban-design.md`) are not in M1, or
 behave differently from what the spec suggests:
 
@@ -101,3 +103,10 @@ behave differently from what the spec suggests:
   formats, not captured from production. After the first deploy, check them
   against real Afraz, Gunicorn, Celery and nginx logs, and update the fixtures
   where they differ.
+- **Check intervals (§9.9).** Settings edits the alert thresholds, the
+  Telegram target and the password, but not how often each check runs. The
+  intervals are compiled into the agent, because the agent schedules its own
+  checks and the hub cannot change what it runs.
+- **Alert windows after a restart.** The windows behind the restart-loop and
+  error-burst rules, and notices of new errors that were not yet sent, are
+  kept in memory. Firing alerts and recoveries are stored and survive.

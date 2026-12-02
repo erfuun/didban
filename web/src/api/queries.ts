@@ -8,6 +8,7 @@ import {
 } from "../logsSearch";
 import type { HostRange } from "../routeSearch";
 import type {
+  AlertsResult,
   AppDetail,
   DatabaseResult,
   ErrorDetail,
@@ -17,8 +18,14 @@ import type {
   LogContext,
   LogEvent,
   LogsResult,
+  MuteDuration,
   Overview,
   ServiceDetail,
+  SettingsResult,
+  TelegramTest,
+  TelegramUpdate,
+  TelegramSettings,
+  Thresholds,
 } from "./types";
 
 export const OVERVIEW_POLL_MS = 15_000;
@@ -140,3 +147,35 @@ export const hostQuery = (host: string, range: HostRange) =>
       ),
     refetchInterval: HOST_POLL_MS[range],
   });
+
+export const alertsQuery = queryOptions({
+  queryKey: ["alerts"],
+  queryFn: () => api.get<AlertsResult>("/api/alerts"),
+  refetchInterval: OVERVIEW_POLL_MS,
+});
+
+export const settingsQuery = queryOptions({
+  queryKey: ["settings"],
+  queryFn: () => api.get<SettingsResult>("/api/settings"),
+});
+
+export const muteAlert = (
+  kind: "rule" | "alert",
+  target: string,
+  duration: MuteDuration,
+) => api.post("/api/alerts/mute", { kind, target, duration });
+
+export const unmuteAlert = (kind: "rule" | "alert", target: string) =>
+  api.post("/api/alerts/unmute", { kind, target });
+
+export const saveTelegram = (body: TelegramUpdate) =>
+  api.send<TelegramSettings>("PUT", "/api/settings/telegram", body);
+
+export const testTelegram = () =>
+  api.send<TelegramTest>("POST", "/api/settings/telegram/test");
+
+export const saveThresholds = (body: Thresholds) =>
+  api.send<Thresholds>("PUT", "/api/settings/thresholds", body);
+
+export const changePassword = (current: string, next: string) =>
+  api.post("/api/settings/password", { current, new: next });

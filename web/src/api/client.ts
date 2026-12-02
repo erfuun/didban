@@ -7,12 +7,15 @@ export class ApiError extends Error {
   readonly detail?: string;
   /** Seconds from a Retry-After header, when the hub sent one. */
   readonly retryAfter?: number;
+  /** The hub's own explanation of a rejected setting, safe to show. */
+  readonly reason?: string;
 
   constructor(
     status: number,
     code: string,
     detail?: string,
     retryAfter?: number,
+    reason?: string,
   ) {
     super(code);
     this.name = "ApiError";
@@ -20,6 +23,7 @@ export class ApiError extends Error {
     this.code = code;
     this.detail = detail;
     this.retryAfter = retryAfter;
+    this.reason = reason;
   }
 }
 
@@ -63,10 +67,16 @@ function redirectToLogin() {
 export async function toError(res: Response): Promise<ApiError> {
   let code = "unknown";
   let detail: string | undefined;
+  let reason: string | undefined;
   try {
-    const body = (await res.json()) as { error?: unknown; detail?: unknown };
+    const body = (await res.json()) as {
+      error?: unknown;
+      detail?: unknown;
+      message?: unknown;
+    };
     if (typeof body.error === "string") code = body.error;
     if (typeof body.detail === "string") detail = body.detail;
+    if (typeof body.message === "string") reason = body.message;
   } catch {
     // Not a hub error body (for example a proxy page); the status still tells.
   }
@@ -76,6 +86,7 @@ export async function toError(res: Response): Promise<ApiError> {
     code,
     detail,
     Number.isFinite(retry) ? retry : undefined,
+    reason,
   );
 }
 
@@ -162,6 +173,16 @@ export const api = {
 
   async post(path: string, body?: unknown): Promise<void> {
     await send("POST", path, body);
+  },
+
+  /** A write whose answer is data: the saved settings, or the result of a test. */
+  async send<T>(method: "PUT" | "POST", path: string, body?: unknown): Promise<T> {
+    const res = await send(method, path, body);
+    try {
+      return (await res.json()) as T;
+    } catch {
+      throw new ApiError(res.status, "unknown");
+    }
   },
 
   /** Login is unauthenticated: no CSRF token, and a 401 is a wrong password, not a lost session. */

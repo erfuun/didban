@@ -248,3 +248,115 @@ export interface ErrorDetail {
   /** Null when no matching log line could be found. */
   sample: LogEvent | null;
 }
+
+export interface FiringView {
+  key: string;
+  rule: string;
+  ruleLabel: string;
+  title: string;
+  /** A path on the hub. */
+  link: string;
+  severity: "critical" | "warning";
+  since: string;
+  /** "0001-01-01T00:00:00Z" until a message about it has been sent. */
+  notifiedAt: string;
+  muted: boolean;
+}
+
+export interface HistoryView {
+  id: number;
+  rule: string;
+  ruleLabel: string;
+  title: string;
+  link: string;
+  severity: "critical" | "warning";
+  /** True for something that happened once, which has no resolution. */
+  event: boolean;
+  firedAt: string;
+  /** The zero time while it is firing, and for events. */
+  resolvedAt: string;
+}
+
+export interface RuleView {
+  id: string;
+  label: string;
+  muted: boolean;
+  mutedUntil: string;
+}
+
+export interface MuteView {
+  kind: "rule" | "alert";
+  target: string;
+  until: string;
+  untilResolved: boolean;
+}
+
+/** "on": messages go out. "off": alerts are switched off. "unset": no bot token or chat yet. */
+export type Delivery = "on" | "off" | "unset";
+
+export interface AlertsResult {
+  firing: FiringView[];
+  history: HistoryView[];
+  rules: RuleView[];
+  mutes: MuteView[];
+  delivery: Delivery;
+}
+
+export type MuteDuration = "1h" | "1d" | "resolved";
+
+export interface TelegramSettings {
+  enabled: boolean;
+  apiBase: string;
+  /** Without credentials. */
+  proxyUrl: string;
+  proxyAuth: boolean;
+  tokenSet: boolean;
+  chatId: string;
+  threadId: number;
+}
+
+/** A missing or null `token` or `proxyUrl` keeps the saved one; "" clears it. */
+export interface TelegramUpdate {
+  enabled: boolean;
+  apiBase: string;
+  proxyUrl?: string | null;
+  token?: string | null;
+  chatId: string;
+  threadId: number;
+}
+
+export interface Thresholds {
+  serviceDownMinutes: number;
+  restartCount: number;
+  restartWindowMinutes: number;
+  errorBurstCount: number;
+  errorBurstWindowMinutes: number;
+  checkFailStreak: number;
+  diskPercent: number;
+  memAvailPercent: number;
+  memMinutes: number;
+  loadFactor: number;
+  loadMinutes: number;
+  agentLostMinutes: number;
+  pgConnPercent: number;
+  pgXactMinutes: number;
+  backupMaxHours: number;
+  certDays: number;
+  repeatHours: number;
+  ignoreServices: string[];
+}
+
+export interface SettingsResult {
+  telegram: TelegramSettings;
+  thresholds: Thresholds;
+  defaults: Thresholds;
+  /** Messages carry links; needs public_url in the hub config. */
+  linksEnabled: boolean;
+}
+
+export interface TelegramTest {
+  ok: boolean;
+  /** "direct" or "via http://host:port". */
+  path: string;
+  error: string;
+}

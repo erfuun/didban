@@ -10,19 +10,22 @@ import {
   SidebarItem,
 } from "@sakaniui/react";
 import {
+  IconBell,
   IconBug,
   IconDatabase,
   IconLayoutDashboard,
   IconLogout,
   IconMoon,
   IconServer,
+  IconSettings,
   IconSun,
   IconTerminal2,
 } from "@sakaniui/react/icons";
 import { useEffect, useState } from "react";
 import { useNow } from "../hooks";
 import { api, clearMe, getMe } from "../api/client";
-import { databaseQuery, overviewQuery } from "../api/queries";
+import { alertsQuery, databaseQuery, overviewQuery } from "../api/queries";
+import { attentionCount } from "../alerts";
 import { copy } from "../copy";
 import { Logo } from "./Logo";
 import { relative } from "../format";
@@ -161,6 +164,8 @@ export function Layout() {
 
   const databases = useQuery(databaseQuery);
   const hasDatabase = (databases.data?.hosts.length ?? 0) > 0;
+  const alerts = useQuery(alertsQuery);
+  const firingCount = attentionCount(alerts.data?.firing ?? []);
   const onOverview = path === "/" || path.startsWith("/apps");
   return (
     <div className="shell">
@@ -206,6 +211,14 @@ export function Layout() {
             />
           )}
           <SidebarItem
+            icon={IconBell}
+            collapsed={collapsed}
+            label={copy.nav.alerts}
+            active={path.startsWith("/alerts")}
+            badge={firingCount > 0 ? String(firingCount) : undefined}
+            onClick={() => void navigate({ to: "/alerts" })}
+          />
+          <SidebarItem
             icon={IconBug}
             collapsed={collapsed}
             label={copy.nav.errors}
@@ -237,6 +250,16 @@ export function Layout() {
               ))}
             </>
           )}
+          {!collapsed && (
+            <SidebarGroupLabel>{copy.nav.manage}</SidebarGroupLabel>
+          )}
+          <SidebarItem
+            icon={IconSettings}
+            collapsed={collapsed}
+            label={copy.nav.settings}
+            active={path.startsWith("/settings")}
+            onClick={() => void navigate({ to: "/settings" })}
+          />
         </Sidebar>
         {collapsed ? (
           <div className="side-foot">

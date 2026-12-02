@@ -37,4 +37,7 @@ func TestDeployExamplesLoad(t *testing.T) {
 	if len(hub.Agents) == 0 {
 		t.Error("the hub example lists no agent")
 	}
+	if hub.PublicURL != "https://192.168.51.33:8443" || hub.Timezone != "Asia/Tehran" || hub.HeartbeatAt != "08:00" {
+		t.Errorf("alert settings of the hub example = %q %q %q", hub.PublicURL, hub.Timezone, hub.HeartbeatAt)
+	}
 }
