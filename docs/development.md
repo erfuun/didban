@@ -61,3 +61,38 @@ the agent as the `didban` user (see `docs/operations/install.md`).
 
 For UI work, `bun run dev` rebuilds `web/dist` on change, and
 `didban hub -config ... -web-dir web/dist` serves it from disk.
+
+## M1 scope and known gaps
+
+M1 delivers the agent, the hub, Docker log collection, error groups and the
+Overview, App, Service, Logs, Errors and Host screens. These parts of the design spec
+(`docs/superpowers/specs/2026-11-27-didban-design.md`) are not in M1, or
+behave differently from what the spec suggests:
+
+- **systemd units as a log source (§9.4).** Logs can only be picked by Docker
+  service. Units arrive in M3, together with journald collection.
+- **Error group detail (§9.5).** The detail shows the latest sample's full
+  text. Other samples and the request path are not shown yet.
+- **Restarts timeline (§9.3).** The Service page shows the restart count but
+  no timeline.
+- **Disk IO and network charts (§7.2).** Host charts cover CPU, load, memory
+  and disk usage, and container charts cover CPU and memory. Disk IO is not
+  collected. The agent reports network rx/tx byte counters, but the hub
+  neither stores nor charts them.
+- **Loki response cap.** The hub caps how much of a Loki response it reads.
+  A very wide range with many long events (tracebacks) can exceed the cap,
+  and the Logs page then says logs are not available. Retrying does not help:
+  narrow the time range or add a filter.
+- **Session idle timeout.** The UI polls the hub, and each poll refreshes the
+  session. An open tab therefore stays signed in until it is closed, and the
+  12-hour idle timeout only ends sessions whose tab is gone. This is accepted
+  for a single-operator tool.
+- **Lines over 16 KiB.** Docker's json-file driver splits a message over
+  16 KiB into partial entries, and the agent does not rejoin them. A longer
+  line can therefore arrive split into several log lines. The agent also cuts
+  any line at 64 KiB and appends ` … [truncated]`.
+- **Log fixtures.** The parsers and error grouping are tested against
+  fixtures in `testdata/logs/` that were derived from the documented log
+  formats, not captured from production. After the first deploy, check them
+  against real Afraz, Gunicorn, Celery and nginx logs, and update the fixtures
+  where they differ.
