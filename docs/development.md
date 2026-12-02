@@ -65,7 +65,11 @@ For UI work, `bun run dev` rebuilds `web/dist` on change, and
 ## M1 scope and known gaps
 
 M1 delivers the agent, the hub, Docker log collection, error groups and the
-Overview, App, Service, Logs, Errors and Host screens. These parts of the design spec
+Overview, App, Service, Logs, Errors and Host screens. M2 adds the risweb
+checks of spec §7.4 (HTTP and certificate, RabbitMQ queues, runner units, the
+two Django exec checks), shown on the Overview, App, Service and Host
+screens; the PostgreSQL and backup checks wait for M3, and nothing alerts
+before M4. These parts of the design spec
 (`docs/superpowers/specs/2026-11-27-didban-design.md`) are not in M1, or
 behave differently from what the spec suggests:
 

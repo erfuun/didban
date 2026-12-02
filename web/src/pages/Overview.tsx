@@ -13,6 +13,7 @@ import {
 import { overviewQuery } from "../api/queries";
 import { Panel } from "../components/Panel";
 import { PageHeader } from "../components/PageHeader";
+import { CheckPills } from "../components/CheckList";
 import { ErrorList } from "../components/ErrorList";
 import { HostCard } from "../components/HostCard";
 import { PageState } from "../components/PageState";
@@ -23,15 +24,24 @@ import { hostLevel, hostLevelText } from "../hostStatus";
 import { percent } from "../format";
 import {
   type DisplayStatus,
+  checkShown,
   displayStatus,
   problemsFor,
   worstStatus,
 } from "../status";
 
-function shownFor(app: AppView, ctx: HostContext): DisplayStatus[] {
+function serviceShown(app: AppView, ctx: HostContext): DisplayStatus[] {
   return app.services.map((s) =>
     displayStatus(s, findHost(ctx, s.host), ctx.old),
   );
+}
+
+/** Services and checks together: an app is only as healthy as its worst part. */
+function shownFor(app: AppView, ctx: HostContext): DisplayStatus[] {
+  return [
+    ...serviceShown(app, ctx),
+    ...app.checks.map((c) => checkShown(c, findHost(ctx, c.host), ctx.old)),
+  ];
 }
 
 function StatusHero({
@@ -44,7 +54,8 @@ function StatusHero({
   ctx: HostContext;
 }) {
   const problems = problemsFor(apps, ctx.hosts, ctx.old);
-  const n = problems.apps.length + problems.hosts.length;
+  const n =
+    problems.apps.length + problems.hosts.length + problems.checks.length;
   const h = copy.dashboard.hero;
   if (n === 0) {
     return (
@@ -72,6 +83,19 @@ function StatusHero({
               <Link to="/apps/$project" params={{ project: a.project }}>
                 {copy.problems.appDown(a.label)}
               </Link>
+            </li>
+          ))}
+          {problems.checks.map((c) => (
+            <li key={`${c.host}/${c.id}`}>
+              {c.project ? (
+                <Link to="/apps/$project" params={{ project: c.project }}>
+                  {copy.problems.checkFailing(c.label, c.summary)}
+                </Link>
+              ) : (
+                <Link to="/hosts/$host" params={{ host: c.host }}>
+                  {copy.problems.checkFailing(c.label, c.summary)}
+                </Link>
+              )}
             </li>
           ))}
           {problems.hosts.map(({ host, level }) => (
@@ -109,7 +133,7 @@ export function Overview() {
   const stats = (() => {
     if (!data) return undefined;
     const apps = data.apps.map((a) => worstStatus(shownFor(a, ctx)));
-    const services = data.apps.flatMap((a) => shownFor(a, ctx));
+    const services = data.apps.flatMap((a) => serviceShown(a, ctx));
     const hostsOk = data.hosts.filter((h) => hostLevel(h, ctx.old) === "ok");
     const cpu =
       data.hosts.length === 0
@@ -156,7 +180,10 @@ export function Overview() {
               icon={IconBoxMultiple}
               title={k.services}
               value={`${stats.services.ok}/${stats.services.total}`}
-              {...delta(stats.services.total - stats.services.ok, k.servicesDown)}
+              {...delta(
+                stats.services.total - stats.services.ok,
+                k.servicesDown,
+              )}
             />
             <StatCard
               variant="icon"
@@ -210,7 +237,7 @@ export function Overview() {
                     key: "services",
                     header: copy.overview.servicesLabel,
                     render: (a) => {
-                      const shown = shownFor(a, ctx);
+                      const shown = serviceShown(a, ctx);
                       return (
                         <span
                           className="dots"
@@ -228,6 +255,17 @@ export function Overview() {
                         </span>
                       );
                     },
+                  },
+                  {
+                    key: "checks",
+                    header: copy.checks.title,
+                    render: (a) => (
+                      <CheckPills
+                        checks={a.checks}
+                        ctx={ctx}
+                        project={a.project}
+                      />
+                    ),
                   },
                   {
                     key: "revision",

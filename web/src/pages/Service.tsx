@@ -10,6 +10,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { serviceQuery } from "../api/queries";
 import { AreaMetric } from "../components/MetricChart";
+import { CheckList } from "../components/CheckList";
 import { Panel } from "../components/Panel";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorList } from "../components/ErrorList";
@@ -129,6 +130,9 @@ export function ServicePage() {
               value={bytes(s.memBytes)}
             />
           </div>
+          {q.data.checks.length > 0 && (
+            <CheckList checks={q.data.checks} ctx={ctx} />
+          )}
           {q.data.series.length === 0 ? (
             <Panel title={copy.dashboard.charts}>
               <p className="muted">{m.noSeries}</p>

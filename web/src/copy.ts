@@ -52,6 +52,8 @@ export const copy = {
   problems: {
     title: "Problems",
     appDown: (app: string) => `${app} has a service that is down`,
+    checkFailing: (label: string, summary: string) =>
+      summary ? `${label} is failing: ${summary}` : `${label} is failing`,
     hostNotOk: (host: string, state: string) => `${host}: ${state}`,
   },
   overview: {
@@ -108,6 +110,40 @@ export const copy = {
         n === 1 ? "1 issue needs attention" : `${n} issues need attention`,
       badBody: "Start with the items below.",
     },
+  },
+  checks: {
+    title: "Checks",
+    none: "No checks run for this yet.",
+    columns: {
+      check: "Check",
+      status: "Status",
+      result: "Result",
+      updated: "Updated",
+    },
+    status: {
+      ok: "OK",
+      warn: "Warning",
+      down: "Failing",
+      unknown: "Unknown (host unreachable)",
+    },
+    stale: "no recent result",
+    allOk: (n: number) => (n === 1 ? "1 check OK" : `All ${n} checks OK`),
+    moreOk: (n: number) => `+${n} OK`,
+    noneShort: "No checks",
+    because: (labels: string) => `Needs attention: ${labels}`,
+    metrics: {
+      cert_days: (n: number) => `Certificate ${n} d`,
+      latency_ms: (n: number) => `${n} ms`,
+      messages: (n: number) => `${n} waiting`,
+      queues: (n: number) => (n === 1 ? "1 queue" : `${n} queues`),
+      units: (n: number) => (n === 1 ? "1 unit" : `${n} units`),
+    } as Record<string, (n: number) => string>,
+    details: "Details",
+    dotTitle: (label: string, status: string, summary: string) =>
+      summary ? `${label}: ${status}. ${summary}` : `${label}: ${status}`,
+    dotLabel: (label: string, status: string) =>
+      `${label}, ${status}. Open app`,
+    group: "Checks",
   },
   hostCard: {
     cpu: "CPU",

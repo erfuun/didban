@@ -17,6 +17,7 @@ import { hostQuery } from "../api/queries";
 import type { ServiceView } from "../api/types";
 import { AreaMetric, LineMetric } from "../components/MetricChart";
 import { CrumbLink, PageHeader } from "../components/PageHeader";
+import { CheckList } from "../components/CheckList";
 import { Panel } from "../components/Panel";
 import { PageState } from "../components/PageState";
 import { copy } from "../copy";
@@ -199,6 +200,7 @@ export function HostPage() {
               description={`${seen.numCpu} vCPU`}
             />
           </div>
+          {h.checks.length > 0 && <CheckList checks={h.checks} ctx={ctx} />}
           {q.data.series.length === 0 ? (
             <Panel title={copy.dashboard.charts}>
               <p className="muted">{m.noSeries}</p>

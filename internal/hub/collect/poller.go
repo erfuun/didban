@@ -2,7 +2,9 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -49,6 +51,16 @@ func (a clientAPI) FollowLogs(ctx context.Context, id string, since time.Time) (
 		return nil, err // avoid a non-nil interface holding a nil *LogReader
 	}
 	return r, nil
+}
+
+// CheckAPI is implemented by agents that serve check results. It is separate
+// from AgentAPI so an agent without checks needs nothing extra.
+type CheckAPI interface {
+	Checks(ctx context.Context) ([]agentapi.CheckResult, error)
+}
+
+func (a clientAPI) Checks(ctx context.Context) ([]agentapi.CheckResult, error) {
+	return a.c.Checks(ctx)
 }
 
 // Agent is one monitored host.
@@ -120,6 +132,7 @@ func (p *Poller) pollAgent(ctx context.Context, a Agent, timeout time.Duration) 
 	at := p.now()
 	snap.Time = at
 	p.State.Set(a.Name, snap, at)
+	p.pollChecks(pollCtx, a, at)
 	// The save gets its own deadline from the parent ctx so a slow agent
 	// cannot starve it of time.
 	saveCtx, saveCancel := context.WithTimeout(ctx, saveTimeout)
@@ -128,6 +141,25 @@ func (p *Poller) pollAgent(ctx context.Context, a Agent, timeout time.Duration) 
 		// Storage trouble does not make the host unreachable.
 		p.logger().Error("save snapshot", "host", a.Name, "err", err)
 	}
+}
+
+// pollChecks fetches check results. A failure here is logged, not fatal: the
+// host is reachable, and the results it had simply age out. An agent that does
+// not know the endpoint (answers 404) has no checks.
+func (p *Poller) pollChecks(ctx context.Context, a Agent, at time.Time) {
+	ca, ok := a.API.(CheckAPI)
+	if !ok {
+		return
+	}
+	res, err := ca.Checks(ctx)
+	if err != nil {
+		var ae *agentapi.Error
+		if !errors.As(err, &ae) || ae.Status != http.StatusNotFound {
+			p.logger().Warn("fetch checks", "host", a.Name, "err", err)
+		}
+		return
+	}
+	p.State.SetChecks(a.Name, res, at)
 }
 
 // Run polls immediately and then every Interval, running Rollup every five

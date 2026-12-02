@@ -3,6 +3,16 @@
   "listen": "unix:/run/didban/agent.sock",
   "proc_root": "/proc",
   "docker": true,
+  "checks": {
+    "http": true,
+    "systemd": true,
+    "exec": true,
+    "rabbitmq": {
+      "url": "http://127.0.0.1:15672",
+      "user": "monitoring",
+      "password_file": "/etc/didban/rabbitmq.pass"
+    }
+  },
   "tls": {
     "ca": "/etc/didban/ca.crt",
     "cert": "/etc/didban/agent-risweb.crt",

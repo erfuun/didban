@@ -78,7 +78,7 @@ function SystemStatus() {
   if (!q.data) return <span className="muted">{copy.hosts.loading}</span>;
   const old = dataIsOld(q.dataUpdatedAt, now);
   const p = problemsFor(q.data.apps, q.data.hosts, old);
-  const issues = p.apps.length + p.hosts.length;
+  const issues = p.apps.length + p.hosts.length + p.checks.length;
   return (
     <Link to="/" role="status" aria-label={copy.hosts.groupLabel}>
       {issues === 0 ? (

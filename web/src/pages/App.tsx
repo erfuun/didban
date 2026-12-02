@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { Badge, Table } from "@sakaniui/react";
 import { appQuery } from "../api/queries";
 import { CrumbLink, PageHeader } from "../components/PageHeader";
+import { CheckList, CheckReasons } from "../components/CheckList";
 import { Panel } from "../components/Panel";
 import { ErrorList } from "../components/ErrorList";
 import { PageState } from "../components/PageState";
@@ -10,7 +11,12 @@ import { StatusMark } from "../components/StatusDot";
 import { copy } from "../copy";
 import { bytes, count, duration, percent } from "../format";
 import { findHost, useHostContext } from "../hooks";
-import { displayLabel, displayStatus, worstStatus } from "../status";
+import {
+  checkShown,
+  displayLabel,
+  displayStatus,
+  worstStatus,
+} from "../status";
 
 const APP_BADGE = {
   ok: "success",
@@ -29,7 +35,14 @@ export function AppPage() {
     const shown = displayStatus(s, findHost(ctx, s.host), ctx.old);
     return { s, shown };
   });
-  const overall = rows ? worstStatus(rows.map((r) => r.shown)) : "unknown";
+  const overall = rows
+    ? worstStatus([
+        ...rows.map((r) => r.shown),
+        ...(app?.checks ?? []).map((k) =>
+          checkShown(k, findHost(ctx, k.host), ctx.old),
+        ),
+      ])
+    : "unknown";
   return (
     <>
       <PageHeader
@@ -46,6 +59,7 @@ export function AppPage() {
       <PageState query={q} />
       {app && rows && q.data && (
         <>
+          <CheckReasons checks={app.checks} ctx={ctx} />
           <Panel title={copy.appPage.services} flush>
             {rows.length === 0 ? (
               <p className="muted pad">{copy.appPage.noServices}</p>
@@ -114,6 +128,7 @@ export function AppPage() {
               />
             )}
           </Panel>
+          <CheckList checks={app.checks} ctx={ctx} />
           <Panel title={copy.appPage.errors} flush>
             <ErrorList
               errors={q.data.errors}

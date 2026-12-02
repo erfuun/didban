@@ -116,6 +116,13 @@ func (c *Client) Streams(ctx context.Context) ([]Stream, error) {
 	return v, err
 }
 
+// Checks fetches GET /v1/checks: the latest result of each check the agent runs.
+func (c *Client) Checks(ctx context.Context) ([]CheckResult, error) {
+	var v []CheckResult
+	err := c.getJSON(ctx, "/v1/checks", &v)
+	return v, err
+}
+
 // ErrLineTooLong is returned by Next for a line longer than the client
 // accepts. The line has been skipped; Next may be called again.
 var ErrLineTooLong = errors.New("log line too long; skipped")
