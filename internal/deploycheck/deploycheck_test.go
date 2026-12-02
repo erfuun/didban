@@ -21,30 +21,23 @@ func readDeploy(t *testing.T, rel string) string {
 // The hub binds 0.0.0.0 inside its container, so the compose publish is the
 // only host-level exposure control.
 func TestComposePublishesOnlyOnExplicitHostIP(t *testing.T) {
-	for file, wantIP := range map[string]string{
-		"deploy/compose.yml":     "192.168.51.33",
-		"deploy/dev/compose.yml": "127.0.0.1",
+	for _, c := range []struct {
+		file         string
+		ip           string
+		allowVarPort bool
+	}{
+		{"deploy/compose.yml", "192.168.51.33", false},
+		{"deploy/dev/compose.yml", "127.0.0.1", true},
 	} {
-		cf, err := parseCompose(readDeploy(t, file))
+		ports, err := checkCompose(readDeploy(t, c.file), c.ip, c.allowVarPort)
 		if err != nil {
-			t.Fatalf("%s: %v", file, err)
+			t.Errorf("%s: %v", c.file, err)
 		}
-		if len(cf.hostModes) > 0 {
-			t.Errorf("%s: host namespace sharing: %v", file, cf.hostModes)
-		}
-		ports := cf.ports
-		if len(ports["hub"]) == 0 {
-			t.Errorf("%s: hub publishes nothing", file)
-		}
-		for service, entries := range ports {
-			for _, e := range entries {
-				if msg := checkBinding(e, wantIP); msg != "" {
-					t.Errorf("%s: service %s: %s", file, service, msg)
-				}
-			}
+		if len(ports["hub"]) != 1 {
+			t.Errorf("%s: hub must publish exactly one port, got %v", c.file, ports["hub"])
 		}
 		if p, ok := ports["loki"]; !ok || len(p) != 0 {
-			t.Errorf("%s: loki must exist and publish no ports, got %v (present=%v)", file, p, ok)
+			t.Errorf("%s: loki must exist and publish no ports, got %v (present=%v)", c.file, p, ok)
 		}
 	}
 }

@@ -1,230 +1,259 @@
 package deploycheck
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"testing"
-)
 
-// composeFile is what the guard extracts from a compose file.
-type composeFile struct {
-	ports     map[string][]string // service -> entries of its "ports:" list
-	hostModes []string            // "service key" for network_mode/pid/ipc set to host
-}
+	"gopkg.in/yaml.v3"
+)
 
 var envRE = regexp.MustCompile(`\$\{[^}]*\}`)
 
-// stripComment removes a trailing " # ..." comment that is outside quotes.
-func stripComment(line string) string {
-	var quote rune
-	for i, r := range line {
+// Keys whose spelling must be exact; a near-miss ("Ports") is rejected because
+// compose may or may not honour it and this guard must not guess.
+var guardedKeys = []string{"ports", "network_mode", "pid", "ipc", "extends"}
+
+// checkCompose parses a compose file with a real YAML parser and enforces the
+// exposure rules. It fails closed: anything it does not understand is an
+// error. It returns the published ports per service (every service is present,
+// possibly with none).
+//
+// wantIP is the literal host IP every published port must start with.
+// allowVarPort permits a ${...} substitution in the host port (dev only).
+func checkCompose(content, wantIP string, allowVarPort bool) (map[string][]string, error) {
+	dec := yaml.NewDecoder(strings.NewReader(content))
+	var doc yaml.Node
+	if err := dec.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("parse: %w", err)
+	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, errors.New("multiple YAML documents are not supported")
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("top level must be a mapping")
+	}
+	var errs []error
+	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+
+	walkRejectingIndirection(&doc, fail)
+
+	ports := map[string][]string{}
+	top := doc.Content[0]
+	var services *yaml.Node
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		key, val := top.Content[i], top.Content[i+1]
 		switch {
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			}
-		case r == '"' || r == '\'':
-			quote = r
-		case r == '#' && (i == 0 || line[i-1] == ' '):
-			return strings.TrimRight(line[:i], " ")
+		case key.Kind != yaml.ScalarNode:
+			fail("line %d: top-level key must be a scalar", key.Line)
+		case key.Value == "services":
+			services = val
+		case key.Value == "name" || key.Value == "volumes" || key.Value == "networks" || strings.HasPrefix(key.Value, "x-"):
+		default:
+			fail("line %d: top-level key %q is not allowed", key.Line, key.Value)
 		}
 	}
-	return line
-}
-
-// parseCompose is a strict line scanner for the fixed layout used in this
-// repository (2-space indent, block lists). It has no YAML dependency and, by
-// design, returns an error for anything it does not understand, so an
-// unusual spelling can never silently hide a published port.
-func parseCompose(content string) (composeFile, error) {
-	cf := composeFile{ports: map[string][]string{}}
-	var service string
-	inServices, inPorts := false, false
-	for n, raw := range strings.Split(content, "\n") {
-		where := fmt.Sprintf("line %d", n+1)
-		line := strings.TrimRight(stripComment(strings.TrimRight(raw, " \t\r")), " ")
-		if strings.TrimSpace(line) == "" {
+	if services == nil || services.Kind != yaml.MappingNode {
+		fail("services must be a mapping")
+		return ports, errors.Join(errs...)
+	}
+	for i := 0; i+1 < len(services.Content); i += 2 {
+		name, svc := services.Content[i].Value, services.Content[i+1]
+		ports[name] = nil
+		if svc.Kind != yaml.MappingNode {
+			fail("service %s must be a mapping", name)
 			continue
 		}
-		if strings.ContainsRune(line[:len(line)-len(strings.TrimLeft(line, " \t"))], '\t') {
-			return cf, fmt.Errorf("%s: tab indentation is not supported", where)
-		}
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		text := strings.TrimSpace(line)
-		if strings.Contains(text, "<<:") || strings.HasPrefix(text, "extends:") || strings.HasPrefix(text, "include:") {
-			return cf, fmt.Errorf("%s: %q hides settings from this check", where, text)
-		}
-		if indent%2 != 0 {
-			return cf, fmt.Errorf("%s: odd indentation (%d)", where, indent)
-		}
-		if indent == 0 {
-			inPorts = false
-			service = ""
-			if text == "services:" {
-				inServices = true
+		for j := 0; j+1 < len(svc.Content); j += 2 {
+			key, val := svc.Content[j], svc.Content[j+1]
+			if key.Kind != yaml.ScalarNode {
+				fail("service %s: key at line %d must be a scalar", name, key.Line)
 				continue
 			}
-			if strings.HasPrefix(text, "services:") {
-				return cf, fmt.Errorf("%s: services must be a plain block mapping", where)
-			}
-			inServices = false
-			continue
-		}
-		if !inServices {
-			continue
-		}
-		key, value, _ := strings.Cut(text, ":")
-		value = strings.TrimSpace(value)
-		isList := strings.HasPrefix(text, "- ") || text == "-"
-
-		// A list at the same indent as "ports:" or deeper belongs to it.
-		if inPorts && isList && indent >= 4 {
-			entry := strings.Trim(strings.TrimSpace(strings.TrimPrefix(text, "-")), `"'`)
-			switch {
-			case entry == "" || strings.HasPrefix(entry, "target:") || strings.HasPrefix(entry, "{") || strings.Contains(entry, ": "):
-				return cf, fmt.Errorf("%s: long-form or nested port entry %q is not supported; use IP:HOST:CONTAINER", where, text)
-			case strings.HasPrefix(entry, "["):
-				return cf, fmt.Errorf("%s: IPv6 port entry %q is not supported", where, text)
-			}
-			cf.ports[service] = append(cf.ports[service], entry)
-			continue
-		}
-		if inPorts && indent > 4 {
-			return cf, fmt.Errorf("%s: unexpected content %q inside ports", where, text)
-		}
-		inPorts = false
-
-		switch indent {
-		case 2:
-			if value != "" || key == "" || strings.HasPrefix(text, "-") {
-				return cf, fmt.Errorf("%s: service %q must be a plain block mapping", where, text)
-			}
-			service = key
-			if _, ok := cf.ports[service]; !ok {
-				cf.ports[service] = nil
-			}
-		case 4:
-			if service == "" {
-				return cf, fmt.Errorf("%s: key %q outside a service (is the file indented by 2?)", where, text)
-			}
-			switch key {
-			case "ports":
-				if value != "" {
-					return cf, fmt.Errorf("%s: ports must be a block list, got %q", where, text)
+			for _, g := range guardedKeys {
+				if key.Value != g && strings.EqualFold(key.Value, g) {
+					fail("service %s: key %q must be spelled %q", name, key.Value, g)
 				}
-				inPorts = true
+			}
+			switch key.Value {
+			case "extends":
+				fail("service %s: extends hides settings from this check", name)
 			case "network_mode", "pid", "ipc":
-				if strings.Trim(value, `"'`) == "host" {
-					cf.hostModes = append(cf.hostModes, service+" "+key)
+				if msg := namespaceProblem(val); msg != "" {
+					fail("service %s: %s: %s", name, key.Value, msg)
 				}
-			}
-		default:
-			if indent > 4 {
-				if key == "ports" || key == "network_mode" || key == "pid" || key == "ipc" {
-					return cf, fmt.Errorf("%s: %q must be a direct key of a service (indent 4)", where, key)
+			case "ports":
+				entries, err := portEntries(val)
+				if err != nil {
+					fail("service %s: ports: %v", name, err)
+					continue
 				}
-				continue // nested content of another key
+				for _, e := range entries {
+					if msg := checkBinding(e, wantIP, allowVarPort); msg != "" {
+						fail("service %s: %s", name, msg)
+					}
+				}
+				ports[name] = entries
 			}
-			return cf, fmt.Errorf("%s: unsupported indentation %d under services", where, indent)
 		}
 	}
-	return cf, nil
+	return ports, errors.Join(errs...)
 }
 
-// checkBinding reports why a ports entry is not bound to wantIP, or "".
-// Accepted shape: IP:HOSTPORT:CONTAINERPORT, optionally followed by /proto.
-func checkBinding(entry, wantIP string) string {
-	// A ${VAR:-default} substitution contains colons of its own; the host IP
-	// itself must still be literal, so only its other parts may be variables.
-	parts := strings.Split(envRE.ReplaceAllString(entry, "VAR"), ":")
-	if len(parts) != 3 {
-		return fmt.Sprintf("%q must be IP:HOST:CONTAINER", entry)
+// walkRejectingIndirection rejects anchors, aliases and merge keys anywhere,
+// since each can smuggle settings past a per-key check.
+func walkRejectingIndirection(n *yaml.Node, fail func(string, ...any)) {
+	if n.Anchor != "" || n.Kind == yaml.AliasNode {
+		fail("line %d: anchors and aliases are not supported", n.Line)
 	}
-	if parts[0] != wantIP {
-		return fmt.Sprintf("%q must bind host IP %s", entry, wantIP)
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if k := n.Content[i]; k.Tag == "!!merge" || k.Value == "<<" {
+				fail("line %d: merge keys are not supported", k.Line)
+			}
+		}
+	}
+	for _, c := range n.Content {
+		walkRejectingIndirection(c, fail)
+	}
+}
+
+// namespaceProblem explains why a network_mode/pid/ipc value shares a host or
+// other-container namespace, or may do so after interpolation.
+func namespaceProblem(v *yaml.Node) string {
+	if v.Kind != yaml.ScalarNode {
+		return "must be a plain scalar"
+	}
+	val := strings.TrimSpace(v.Value)
+	switch {
+	case strings.Contains(val, "${") || strings.Contains(val, "$"):
+		return "interpolation is not allowed"
+	case val == "host":
+		return "shares the host namespace"
+	case strings.HasPrefix(val, "service:") || strings.HasPrefix(val, "container:"):
+		return "shares another container's namespace"
 	}
 	return ""
 }
 
-func TestCheckBindingRejectsUnboundPublishes(t *testing.T) {
-	for _, bad := range []string{"8443:8443", "0.0.0.0:8443:8443", ":8443:8443", "127.0.0.1:8443:8443", "8443", "${IP:-127.0.0.1}:8443:8443"} {
-		if checkBinding(bad, "192.168.51.33") == "" {
-			t.Errorf("%q was accepted", bad)
+// portEntries returns the scalar entries of a ports sequence (block or flow).
+func portEntries(v *yaml.Node) ([]string, error) {
+	if v.Kind != yaml.SequenceNode {
+		return nil, errors.New("must be a list")
+	}
+	entries := make([]string, 0, len(v.Content))
+	for _, e := range v.Content {
+		if e.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("line %d: long-form entries are not supported; use IP:HOST:CONTAINER", e.Line)
 		}
+		entries = append(entries, e.Value)
 	}
-	if msg := checkBinding("127.0.0.1:${PORT:-8443}:8443", "127.0.0.1"); msg != "" {
-		t.Errorf("variable host port rejected: %s", msg)
+	return entries, nil
+}
+
+// checkBinding reports why a ports entry is not bound to the literal wantIP,
+// or "". Accepted shape: IP:HOSTPORT:CONTAINERPORT, optionally with /proto.
+func checkBinding(entry, wantIP string, allowVarPort bool) string {
+	if !strings.HasPrefix(entry, wantIP+":") {
+		return fmt.Sprintf("%q must start with literal host IP %s:", entry, wantIP)
 	}
-	if msg := checkBinding("192.168.51.33:8443:8443", "192.168.51.33"); msg != "" {
-		t.Errorf("good entry rejected: %s", msg)
+	rest := strings.TrimPrefix(entry, wantIP+":")
+	if !allowVarPort && strings.Contains(rest, "$") {
+		return fmt.Sprintf("%q: interpolation is not allowed", entry)
 	}
+	// A ${VAR:-default} substitution has colons of its own.
+	if parts := strings.Split(envRE.ReplaceAllString(rest, "VAR"), ":"); len(parts) != 2 {
+		return fmt.Sprintf("%q must be IP:HOST:CONTAINER", entry)
+	}
+	return ""
 }
 
 const header = "services:\n  hub:\n    image: a\n"
 
-func TestParseComposeAccepts(t *testing.T) {
-	cases := map[string]struct {
-		in   string
-		want string // ports of hub joined by ","
-	}{
-		"block list":        {header + "    ports:\n      - \"1.2.3.4:1:2\" # c\n", "1.2.3.4:1:2"},
-		"same-indent list":  {header + "    ports:\n    - 1.2.3.4:1:2\n    - '1.2.3.4:3:4'\n  loki:\n    image: b\n", "1.2.3.4:1:2,1.2.3.4:3:4"},
-		"comment on keys":   {"services: # c\n  hub: # c\n    ports: # c\n      - 1.2.3.4:1:2\n", "1.2.3.4:1:2"},
-		"hash in quotes":    {header + "    ports:\n      - \"1.2.3.4:1:2\"\n    command: [\"a # b\"]\n", "1.2.3.4:1:2"},
-		"deeper other keys": {header + "    healthcheck:\n      test: [\"x\"]\n    ports:\n      - 1.2.3.4:1:2\n", "1.2.3.4:1:2"},
+func TestCheckComposeAccepts(t *testing.T) {
+	good := map[string]string{
+		"block list":      header + "    ports:\n      - \"1.2.3.4:1:2\" # c\n",
+		"same indent":     header + "    ports:\n    - 1.2.3.4:1:2\n  loki:\n    image: b\n",
+		"flow list":       header + "    ports: [\"1.2.3.4:1:2\"]\n",
+		"quoted key":      header + "    \"ports\":\n      - 1.2.3.4:1:2\n",
+		"4 space file":    "services:\n    hub:\n        ports:\n            - 1.2.3.4:1:2\n",
+		"proto":           header + "    ports:\n      - 1.2.3.4:1:2/udp\n",
+		"bridge":          header + "    network_mode: bridge\n    ports:\n      - 1.2.3.4:1:2\n",
+		"expose":          header + "    expose:\n      - \"3100\"\n    ports:\n      - 1.2.3.4:1:2\n",
+		"extension keys":  "x-a: 1\nname: p\nservices:\n  hub:\n    ports:\n      - 1.2.3.4:1:2\nvolumes:\n  v:\nnetworks:\n  n:\n",
+		"quoted services": "\"services\":\n  hub:\n    ports:\n      - 1.2.3.4:1:2\n",
 	}
-	for name, c := range cases {
-		cf, err := parseCompose(c.in)
-		if err != nil {
+	for name, in := range good {
+		if _, err := checkCompose(in, "1.2.3.4", false); err != nil {
 			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		if got := strings.Join(cf.ports["hub"], ","); got != c.want {
-			t.Errorf("%s: hub ports = %q, want %q", name, got, c.want)
 		}
 	}
-	cf, err := parseCompose(header + "  loki:\n    image: b\n")
-	if p, ok := cf.ports["loki"]; err != nil || !ok || len(p) != 0 {
+	if _, err := checkCompose(header+"    ports:\n      - 1.2.3.4:${P:-1}:2\n", "1.2.3.4", true); err != nil {
+		t.Errorf("dev variable port: %v", err)
+	}
+	ports, err := checkCompose(header+"  loki:\n    image: b\n", "1.2.3.4", false)
+	if p, ok := ports["loki"]; err != nil || !ok || len(p) != 0 {
 		t.Errorf("loki = %v present=%v err=%v", p, ok, err)
 	}
 }
 
-func TestParseComposeRejectsWhatItCannotCheck(t *testing.T) {
-	cases := map[string]string{
-		"flow list":           header + "    ports: [\"0.0.0.0:8443:8443\"]\n",
-		"flow with comment":   header + "    ports: [\"0.0.0.0:8443:8443\"] # x\n",
-		"scalar ports":        header + "    ports: 8443:8443\n",
-		"long form":           header + "    ports:\n      - target: 8443\n        published: 8443\n",
-		"long form inline":    header + "    ports:\n      - {target: 8443}\n",
-		"ipv6":                header + "    ports:\n      - \"[::]:8443:8443\"\n",
-		"4-space file":        "services:\n    hub:\n        ports:\n            - 8443:8443\n",
-		"3-space indent":      "services:\n  hub:\n   ports:\n      - 8443:8443\n",
-		"ports too deep":      header + "      ports:\n        - 8443:8443\n",
-		"flow service":        "services:\n  hub: {ports: [\"8443:8443\"]}\n",
-		"flow services":       "services: {hub: {ports: [\"8443:8443\"]}}\n",
-		"merge key":           "services:\n  hub:\n    <<: *base\n",
-		"extends":             header + "    extends:\n      service: x\n",
-		"tab indent":          "services:\n  hub:\n\tports:\n",
-		"key outside service": "services:\n    image: a\n",
+func TestCheckComposeRejects(t *testing.T) {
+	bad := map[string]string{
+		"bare port":             header + "    ports:\n      - \"8443:8443\"\n",
+		"wildcard":              header + "    ports:\n      - \"0.0.0.0:8443:8443\"\n",
+		"other ip":              header + "    ports:\n      - \"127.0.0.1:8443:8443\"\n",
+		"ip prefix only":        header + "    ports:\n      - \"1.2.3.45:8443:8443\"\n",
+		"variable ip":           header + "    ports:\n      - \"${IP:-1.2.3.4}:8443:8443\"\n",
+		"variable port in prod": header + "    ports:\n      - \"1.2.3.4:${P:-1}:2\"\n",
+		"flow wildcard":         header + "    ports: [\"0.0.0.0:8443:8443\"]\n",
+		"scalar ports":          header + "    ports: 8443:8443\n",
+		"long form":             header + "    ports:\n      - target: 8443\n        published: 8443\n",
+		"long form flow":        header + "    ports:\n      - {target: 8443}\n",
+		"ipv6":                  header + "    ports:\n      - \"[::]:8443:8443\"\n",
+		"quoted ports":          header + "    \"ports\":\n      - \"8443:8443\"\n",
+		"single quoted ports":   header + "    'ports':\n      - \"8443:8443\"\n",
+		"space before colon":    header + "    ports :\n      - \"8443:8443\"\n",
+		"capital Ports":         header + "    Ports:\n      - \"1.2.3.4:1:2\"\n",
+		"capital Network_mode":  header + "    Network_mode: host\n",
+		"capital services":      "Services:\n  hub:\n    image: a\n",
+		"unknown top level":     header + "configs:\n  c: {}\n",
+		"no services":           "name: x\n",
+		"flow service":          "services:\n  hub: {ports: [\"8443:8443\"]}\n",
+		"flow services":         "services: {hub: {ports: [\"8443:8443\"]}}\n",
+		"merge key":             "services:\n  hub:\n    <<: {image: a}\n",
+		"anchor":                "x-a: &a\n  image: a\nservices:\n  hub:\n    image: a\n",
+		"alias":                 "x-a: &a\n  ports: [\"8443:8443\"]\nservices:\n  hub: *a\n",
+		"extends":               header + "    extends:\n      service: x\n",
+		"include":               "include:\n  - other.yml\nservices:\n  hub:\n    image: a\n",
+		"two documents":         header + "---\nservices:\n  x:\n    ports: [\"8443:8443\"]\n",
+		"network host":          header + "    network_mode: host\n",
+		"network host quoted":   header + "    \"network_mode\": host\n",
+		"network spaced":        header + "    network_mode : host\n",
+		"network interpolated":  header + "    network_mode: ${NM:-host}\n",
+		"pid host":              header + "    pid: host\n",
+		"pid interpolated":      header + "    pid: ${PIDV:-host}\n",
+		"ipc host":              header + "    ipc: host\n",
+		"ipc interpolated":      header + "    ipc: \"${IPCV:-host}\"\n",
+		"network service":       header + "    network_mode: service:other\n",
+		"network container":     header + "    network_mode: container:abc\n",
+		"ipc container":         header + "    ipc: container:abc\n",
+		"tab indent":            "services:\n  hub:\n\tports:\n",
 	}
-	for name, in := range cases {
-		if _, err := parseCompose(in); err == nil {
+	for name, in := range bad {
+		if _, err := checkCompose(in, "1.2.3.4", false); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 }
 
-func TestParseComposeFlagsHostNamespaces(t *testing.T) {
-	for _, key := range []string{"network_mode", "pid", "ipc"} {
-		for _, v := range []string{"host", "\"host\"", "host # why"} {
-			cf, err := parseCompose(header + "    " + key + ": " + v + "\n")
-			if err != nil || len(cf.hostModes) != 1 {
-				t.Errorf("%s: %s: hostModes=%v err=%v", key, v, cf.hostModes, err)
-			}
-		}
-	}
-	if cf, _ := parseCompose(header + "    network_mode: bridge\n"); len(cf.hostModes) != 0 {
-		t.Error("bridge flagged as host")
+func TestCheckComposeReportsAllProblems(t *testing.T) {
+	_, err := checkCompose(header+"    network_mode: host\n    ports: [\"8443:8443\"]\n", "1.2.3.4", false)
+	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("network_mode")) || !bytes.Contains([]byte(err.Error()), []byte("8443:8443")) {
+		t.Errorf("err = %v", err)
 	}
 }

@@ -34,13 +34,14 @@ over TLS; Loki publishes no port.
    sudo install -d -o root -g root -m 0700 /etc/didban/pki
    sudo install -d -o 65532 -g 65532 -m 0750 /etc/didban/hub
    sudo /usr/local/bin/didban keys init -out /etc/didban/pki -hub-ip 192.168.51.33 -agent risweb
-   cd /etc/didban/pki
+   # pki is root-only 0700, so every source below is an absolute path.
+   PKI=/etc/didban/pki
    # Hub container (uid 65532) reads /etc/didban/hub through its bind mount.
-   sudo install -o 65532 -g 65532 -m 0644 ca.crt hub-web.crt hub-client.crt /etc/didban/hub/
-   sudo install -o 65532 -g 65532 -m 0600 hub-web.key hub-client.key /etc/didban/hub/
+   sudo install -o 65532 -g 65532 -m 0644 $PKI/ca.crt $PKI/hub-web.crt $PKI/hub-client.crt /etc/didban/hub/
+   sudo install -o 65532 -g 65532 -m 0600 $PKI/hub-web.key $PKI/hub-client.key /etc/didban/hub/
    # Agent (user didban).
-   sudo install -o root -g didban -m 0644 ca.crt agent-risweb.crt /etc/didban/
-   sudo install -o didban -g didban -m 0600 agent-risweb.key /etc/didban/
+   sudo install -o root -g didban -m 0644 $PKI/ca.crt $PKI/agent-risweb.crt /etc/didban/
+   sudo install -o didban -g didban -m 0600 $PKI/agent-risweb.key /etc/didban/
    ```
 
    Resulting access:
