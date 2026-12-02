@@ -4,19 +4,27 @@ import { useMemo } from "react";
 import { hostQuery } from "../api/queries";
 import type { ServiceView } from "../api/types";
 import { Chart, type ChartSeries } from "../components/Chart";
-import { exactTime, seenText } from "../components/HostCard";
 import { PageState } from "../components/PageState";
 import { copy } from "../copy";
-import { axisClock, axisDay, bytes, decimal, percent } from "../format";
-import { useNow } from "../hooks";
-import { dataIsOld, hostLevel, hostLevelText } from "../hostStatus";
+import {
+  axisValuesFor,
+  bytes,
+  decimal,
+  exactTime,
+  percent,
+  seenText,
+} from "../format";
+import { findHost, useHostContext } from "../hooks";
+import { hostLevel, hostLevelText } from "../hostStatus";
 import { HOST_RANGES, type HostRange } from "../routeSearch";
 
 const m = copy.hostPage;
 const CPU_SERIES: ChartSeries[] = [{ label: m.cpuSeries, color: "--accent" }];
-const LOAD_SERIES: ChartSeries[] = [
-  { label: m.loadSeries, color: "--accent" },
-  { label: m.vcpuSeries, color: "--warn" },
+const LOAD_SERIES: ChartSeries[] = [{ label: m.loadSeries, color: "--accent" }];
+// The vCPU count is a flat second series, drawn dashed so it reads as a limit.
+const LOAD_VCPU_SERIES: ChartSeries[] = [
+  ...LOAD_SERIES,
+  { label: m.vcpuSeries, color: "--warn", dash: [6, 4] },
 ];
 const MEM_SERIES: ChartSeries[] = [{ label: m.memSeries, color: "--chart-2" }];
 const DISK_SERIES: ChartSeries[] = [{ label: m.diskSeries, color: "--ok" }];
@@ -24,12 +32,12 @@ const DISK_SERIES: ChartSeries[] = [{ label: m.diskSeries, color: "--ok" }];
 // Not `decimal` itself: uPlot passes the tick index as a second argument.
 const loadFormat = (n: number) => decimal(n);
 
-const X_FORMAT: Record<HostRange, (epochSec: number) => string> = {
-  "1h": axisClock,
-  "24h": axisClock,
-  "7d": axisDay,
-  "30d": axisDay,
-};
+const X_VALUES = {
+  "1h": axisValuesFor("1h"),
+  "24h": axisValuesFor("24h"),
+  "7d": axisValuesFor("7d"),
+  "30d": axisValuesFor("30d"),
+} satisfies Record<HostRange, (ticks: number[]) => string[]>;
 
 function TopTable({
   title,
@@ -87,7 +95,10 @@ export function HostPage() {
   const search = useSearch({ from: "/shell/hosts/$host" });
   const range: HostRange = search.range ?? "1h";
   const q = useQuery(hostQuery(host, range));
-  const now = useNow(5000);
+  // Level and last-seen come from the overview poll, which stays fresh; this
+  // page's own data may be minutes old on the long ranges.
+  const ctx = useHostContext();
+  const now = ctx.now;
 
   const series = q.data?.series;
   const numCpu = q.data?.host.numCpu ?? 0;
@@ -97,20 +108,24 @@ export function HostPage() {
     return {
       cpu: [times, pts.map((p) => p.cpuPercent)] as [number[], number[]],
       // A flat second series draws the vCPU count as a reference line.
-      load: [times, pts.map((p) => p.load1), pts.map(() => numCpu)] as [
-        number[],
-        number[],
-        number[],
-      ],
+      load: (numCpu > 0
+        ? [times, pts.map((p) => p.load1), pts.map(() => numCpu)]
+        : [times, pts.map((p) => p.load1)]) as [number[], ...number[][]],
       mem: [times, pts.map((p) => p.memUsedPercent)] as [number[], number[]],
       disk: [times, pts.map((p) => p.diskMaxPercent)] as [number[], number[]],
     };
   }, [series, numCpu]);
 
   const h = q.data?.host;
-  // This page polls its own data, so its age decides whether "reporting" can be trusted.
-  const level = h ? hostLevel(h, dataIsOld(q.dataUpdatedAt, now)) : undefined;
-  const xFormat = X_FORMAT[range];
+  // Without a fresh overview entry nothing vouches for the host, so it cannot read as ok.
+  const live = findHost(ctx, host);
+  const seen = live ?? h;
+  const level = h
+    ? live
+      ? hostLevel(live, ctx.old)
+      : hostLevel(h, true)
+    : undefined;
+  const xValues = X_VALUES[range];
   return (
     <section>
       <p>
@@ -120,20 +135,20 @@ export function HostPage() {
         <bdi className="mono">{host}</bdi>
       </h1>
       <PageState query={q} />
-      {h && level && q.data && (
+      {h && seen && level && q.data && (
         <>
           <p>
             <span className={`chip chip-${level}`}>
               <span className="dot" aria-hidden="true" />
               {hostLevelText(level)}
             </span>{" "}
-            <span className="muted" title={exactTime(h.lastSeen, now)}>
-              {seenText(h.lastSeen, now)}
+            <span className="muted" title={exactTime(seen.lastSeen, now)}>
+              {seenText(seen.lastSeen, now)}
             </span>
           </p>
-          {level !== "ok" && h.lastError && (
+          {level !== "ok" && seen.lastError && (
             <p className="muted">
-              {m.lastError}: <bdi className="mono">{h.lastError}</bdi>
+              {m.lastError}: <bdi className="mono">{seen.lastError}</bdi>
             </p>
           )}
           <nav aria-label={m.range} className="chip-group">
@@ -143,8 +158,9 @@ export function HostPage() {
                 to="/hosts/$host"
                 params={{ host }}
                 search={{ range: r }}
+                // Default ranges are stripped from the URL, so a subset match would light every tab.
+                activeOptions={{ exact: true }}
                 className="chip-toggle"
-                aria-current={r === range ? "page" : undefined}
               >
                 {m.ranges[r]}
               </Link>
@@ -161,16 +177,16 @@ export function HostPage() {
                 format={percent}
                 height={200}
                 yMax={100}
-                xFormat={xFormat}
+                xValues={xValues}
                 ariaLabel={m.cpuChart}
               />
               <h2>{m.loadChart}</h2>
               <Chart
-                series={LOAD_SERIES}
+                series={numCpu > 0 ? LOAD_VCPU_SERIES : LOAD_SERIES}
                 data={data.load}
                 format={loadFormat}
                 height={200}
-                xFormat={xFormat}
+                xValues={xValues}
                 ariaLabel={m.loadChart}
               />
               <h2>{m.memChart}</h2>
@@ -180,7 +196,7 @@ export function HostPage() {
                 format={percent}
                 height={200}
                 yMax={100}
-                xFormat={xFormat}
+                xValues={xValues}
                 ariaLabel={m.memChart}
               />
               <h2>{m.diskChart}</h2>
@@ -190,7 +206,7 @@ export function HostPage() {
                 format={percent}
                 height={200}
                 yMax={100}
-                xFormat={xFormat}
+                xValues={xValues}
                 ariaLabel={m.diskChart}
               />
             </>

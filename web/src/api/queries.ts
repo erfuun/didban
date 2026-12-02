@@ -115,6 +115,14 @@ export const errorDetailQuery = (id: string) =>
 export const setErrorStatus = (id: string, status: ErrorStatus) =>
   api.post(`/api/errors/${encodeURIComponent(id)}/status`, { status });
 
+/** Long ranges come from rollups that change slowly, so they are polled less often. */
+const HOST_POLL_MS: Record<HostRange, number> = {
+  "1h": OVERVIEW_POLL_MS,
+  "24h": 60_000,
+  "7d": 300_000,
+  "30d": 300_000,
+};
+
 export const hostQuery = (host: string, range: HostRange) =>
   queryOptions({
     queryKey: ["host", host, range],
@@ -123,5 +131,5 @@ export const hostQuery = (host: string, range: HostRange) =>
         `/api/hosts/${encodeURIComponent(host)}`,
         new URLSearchParams({ range }),
       ),
-    refetchInterval: OVERVIEW_POLL_MS,
+    refetchInterval: HOST_POLL_MS[range],
   });

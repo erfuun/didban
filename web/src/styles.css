@@ -648,6 +648,12 @@ a.chip-toggle {
 .tb-run {
   padding-inline-start: 0.75rem;
 }
+.tb-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
 .tb-exception {
   margin: 0.75rem 0;
   font-size: 1.1rem;

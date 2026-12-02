@@ -62,7 +62,8 @@ export function Traceback({ text }: { text: string }) {
         </ol>
       )}
       {t.exception && (
-        <p className="tb-exception" aria-label={copy.traceback.exception}>
+        <p className="tb-exception">
+          <span className="tb-label">{copy.traceback.exception}</span>{" "}
           <bdi className="mono">{t.exception}</bdi>
         </p>
       )}

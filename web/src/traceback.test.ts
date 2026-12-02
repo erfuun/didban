@@ -105,3 +105,15 @@ test("groupFrames collapses runs of library frames", () => {
   expect(first?.kind === "library" && first.frames.length).toBe(2);
   expect(groupFrames([])).toEqual([]);
 });
+
+test("a truncated traceback has no exception", () => {
+  const t = splitTraceback(
+    [
+      "Traceback (most recent call last):",
+      '  File "/app/a.py", line 1, in f',
+      "    run()",
+    ].join("\n"),
+  );
+  expect(t.frames).toHaveLength(1);
+  expect(t.exception).toBe("");
+});

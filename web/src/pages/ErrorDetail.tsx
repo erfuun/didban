@@ -103,11 +103,14 @@ export function ErrorDetailPage() {
               </dd>
             </div>
           </dl>
-          <StatusButtons id={id} current={d.error.status} />
+          <StatusButtons key={id} id={id} current={d.error.status} />
           <h2>{m.sample}</h2>
           {sample ? (
             <>
-              <Traceback text={sample.text} />
+              <Traceback
+                key={`${id}|${sample.container}|${sample.time}`}
+                text={sample.text}
+              />
               <dl className="metrics">
                 <div>
                   <dt>{m.sampleTime}</dt>

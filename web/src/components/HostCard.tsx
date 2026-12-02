@@ -1,23 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { HostView } from "../api/types";
 import { copy } from "../copy";
-import { decimal, percent, relative } from "../format";
+import { decimal, exactTime, percent, seenText } from "../format";
 import { type HostLevel, hostLevelText } from "../hostStatus";
 import { Sparkline } from "./Sparkline";
-
-/** The hub sends Go's zero time for a host never seen; `relative` rejects it. */
-export function seenText(lastSeen: string, now: number): string {
-  const ago = relative(lastSeen, now);
-  return ago === undefined
-    ? copy.hostCard.neverSeen
-    : copy.hostCard.lastSeen(ago);
-}
-
-export function exactTime(iso: string, now: number): string | undefined {
-  return relative(iso, now) === undefined
-    ? undefined
-    : new Date(iso).toLocaleString();
-}
 
 export function HostCard({
   host,

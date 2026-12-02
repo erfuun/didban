@@ -149,7 +149,7 @@ export function dateTime(iso: string): string {
   return d ? DAY_SECONDS.format(d) : copy.format.none;
 }
 
-/** Chart axis label for short ranges: epoch seconds as `10:05`. */
+/** Chart axis label for short ranges: epoch seconds as `14:00`. */
 export function axisClock(epochSec: number): string {
   return CLOCK_MINUTES.format(new Date(epochSec * 1000));
 }
@@ -157,4 +157,56 @@ export function axisClock(epochSec: number): string {
 /** Chart axis label for long ranges: epoch seconds as `27 Nov`. */
 export function axisDay(epochSec: number): string {
   return DAY.format(new Date(epochSec * 1000));
+}
+
+/** Epoch seconds as `27 Nov 14:00`. */
+export function axisDayClock(epochSec: number): string {
+  return DAY_MINUTES.format(new Date(epochSec * 1000));
+}
+
+/** Calendar day of an epoch-second time, in local time. */
+function dayKey(epochSec: number): string {
+  return new Date(epochSec * 1000).toDateString();
+}
+
+/**
+ * Wording for the x-axis ticks of a host chart range. Short ranges show the
+ * clock; 24 h adds the date to the first tick and to any tick that starts a new
+ * day, so a window crossing midnight is unambiguous; 7 d shows day and hour so
+ * sub-day steps do not repeat; 30 d shows the day.
+ */
+export function axisValuesFor(
+  range: "1h" | "24h" | "7d" | "30d",
+): (ticks: number[]) => string[] {
+  switch (range) {
+    case "1h":
+      return (ticks) => ticks.map(axisClock);
+    case "24h":
+      return (ticks) =>
+        ticks.map((t, i) => {
+          const prev = ticks[i - 1];
+          return prev === undefined || dayKey(prev) !== dayKey(t)
+            ? axisDayClock(t)
+            : axisClock(t);
+        });
+    case "7d":
+      return (ticks) => ticks.map(axisDayClock);
+    case "30d":
+      return (ticks) => ticks.map(axisDay);
+  }
+}
+
+/** The hub sends Go's zero time for a host never seen; `relative` rejects it. */
+export function seenText(lastSeen: string, now: number): string {
+  const ago = relative(lastSeen, now);
+  return ago === undefined
+    ? copy.hostCard.neverSeen
+    : copy.hostCard.lastSeen(ago);
+}
+
+/** The exact local time for a tooltip, or undefined for a never-seen host. */
+export function exactTime(iso: string, now: number): string | undefined {
+  return relative(iso, now) === undefined
+    ? undefined
+    : new Date(iso).toLocaleString();
 }

@@ -7,6 +7,8 @@ export interface ChartSeries {
   label: string;
   /** Name of a CSS custom property from styles.css, e.g. `--accent`. */
   color: string;
+  /** Dash pattern for a reference line, e.g. `[6, 4]`. */
+  dash?: number[];
 }
 
 export interface ChartProps {
@@ -19,8 +21,8 @@ export interface ChartProps {
   height: number;
   /** Fixes the top of the y scale (e.g. 100 for percentages); auto when omitted. */
   yMax?: number;
-  /** Formats an x tick (epoch seconds); must be stable. uPlot picks the ticks, this picks the wording. */
-  xFormat?: (epochSec: number) => string;
+  /** Words the x ticks (epoch seconds); must be stable. uPlot picks the ticks, this picks the wording. */
+  xValues?: (ticks: number[]) => string[];
   ariaLabel: string;
 }
 
@@ -70,7 +72,7 @@ function PlotView({
   format,
   height,
   yMax,
-  xFormat,
+  xValues,
   ariaLabel,
 }: ChartProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -97,7 +99,7 @@ function PlotView({
           y: { range: (_u, _min, max) => [0, yMax ?? Math.max(max * 1.1, 1)] },
         },
         axes: [
-          xFormat ? { ...axis, values: (_u, vals) => vals.map(xFormat) } : axis,
+          xValues ? { ...axis, values: (_u, vals) => xValues(vals) } : axis,
           { ...axis, size: 64, values: (_u, vals) => vals.map(format) },
         ],
         series: [
@@ -106,6 +108,7 @@ function PlotView({
             label: s.label,
             stroke: resolveColor(el, s.color),
             width: 2,
+            dash: s.dash,
             points: { show: false },
             value: (_u: uPlot, v: number | null) =>
               v == null ? copy.format.none : format(v),
@@ -125,7 +128,7 @@ function PlotView({
       p.destroy();
       plot.current = null;
     };
-  }, [series, format, height, yMax, xFormat]);
+  }, [series, format, height, yMax, xValues]);
 
   useEffect(() => {
     latest.current = data;

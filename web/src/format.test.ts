@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { copy } from "./copy";
 import {
+  axisValuesFor,
   bytes,
   clock,
   count,
@@ -83,4 +84,43 @@ test("timeRange spans two times on one day or two days", () => {
     "–",
   );
   expect(timeRange("nope", "2026-11-27T10:30:00Z")).toBe(copy.format.none);
+});
+
+test("axisValuesFor words ticks to suit the range", () => {
+  const at = (d: number, h: number) =>
+    new Date(2026, 11, d, h, 0).getTime() / 1000;
+  expect(axisValuesFor("1h")([at(2, 14)])).toEqual(["14:00"]);
+  // 24 h: the first tick and the one that starts a new day carry the date.
+  expect(
+    axisValuesFor("24h")([at(1, 20), at(1, 23), at(2, 2), at(2, 5)]),
+  ).toEqual(["1 Dec, 20:00", "23:00", "2 Dec, 02:00", "05:00"]);
+  expect(axisValuesFor("7d")([at(2, 0), at(2, 12)])).toEqual([
+    "2 Dec, 00:00",
+    "2 Dec, 12:00",
+  ]);
+  expect(axisValuesFor("30d")([at(2, 0), at(3, 0)])).toEqual([
+    "2 Dec",
+    "3 Dec",
+  ]);
+});
+
+test("axisValuesFor words ticks to suit the range", () => {
+  const at = (d: number, h: number) =>
+    new Date(2026, 11, d, h, 0).getTime() / 1000;
+  expect(axisValuesFor("1h")([at(2, 14)])).toEqual(["14:00"]);
+  // 24 h: the first tick and any tick that starts a new day carry the date.
+  const day = axisValuesFor("24h")([at(1, 20), at(1, 23), at(2, 2), at(2, 5)]);
+  expect(day[0]).toContain("Dec");
+  expect(day[1]).toBe("23:00");
+  expect(day[2]).toContain("Dec");
+  expect(day[3]).toBe("05:00");
+  expect(axisValuesFor("7d")([at(2, 0), at(2, 12)])).toEqual([
+    expect.stringContaining("00:00"),
+    expect.stringContaining("12:00"),
+  ]);
+  expect(axisValuesFor("7d")([at(2, 12)])[0]).toContain("Dec");
+  expect(axisValuesFor("30d")([at(2, 0), at(3, 0)])).toEqual([
+    "2 Dec",
+    "3 Dec",
+  ]);
 });
