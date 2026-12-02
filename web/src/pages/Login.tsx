@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { Alert, Button, Card, Input } from "@sakaniui/react";
 import { api, nextFromSearch } from "../api/client";
 import { copy, describeError } from "../copy";
 import { queryClient } from "../queryClient";
@@ -29,21 +30,19 @@ export function Login() {
 
   return (
     <main className="login">
-      <form className="card login-card" onSubmit={submit}>
-        <h1>{copy.login.title}</h1>
-        <label>
-          <span>{copy.login.username}</span>
-          <input
+      <Card className="login-card">
+        <form className="login-form" onSubmit={submit}>
+          <h1>{copy.login.title}</h1>
+          <Input
+            label={copy.login.username}
             name="username"
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
           />
-        </label>
-        <label>
-          <span>{copy.login.password}</span>
-          <input
+          <Input
+            label={copy.login.password}
             name="password"
             type="password"
             autoComplete="current-password"
@@ -53,16 +52,12 @@ export function Login() {
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-        </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? copy.login.submitting : copy.login.submit}
-        </button>
-      </form>
+          {error && <Alert color="danger" description={error} />}
+          <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+            {busy ? copy.login.submitting : copy.login.submit}
+          </Button>
+        </form>
+      </Card>
     </main>
   );
 }

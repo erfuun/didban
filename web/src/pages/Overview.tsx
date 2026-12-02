@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { AppView } from "../api/types";
+import { Alert } from "@sakaniui/react";
 import { overviewQuery } from "../api/queries";
 import { ErrorList } from "../components/ErrorList";
 import { HostCard } from "../components/HostCard";
@@ -26,9 +27,9 @@ function Problems({ apps, ctx }: { apps: AppView[]; ctx: HostContext }) {
   const problems = problemsFor(apps, ctx.hosts, ctx.old);
   if (problems.apps.length === 0 && problems.hosts.length === 0) return null;
   return (
-    <section className="problems" aria-labelledby="problems-title">
-      <h2 id="problems-title">{copy.problems.title}</h2>
-      <ul>
+    <section className="problems" aria-label={copy.problems.title}>
+      <Alert color="danger" title={copy.problems.title} />
+      <ul className="problems-list">
         {problems.apps.map((a) => (
           <li key={a.project}>
             <Link to="/apps/$project" params={{ project: a.project }}>
@@ -52,7 +53,7 @@ function AppRow({ app, ctx }: { app: AppView; ctx: HostContext }) {
   const shown = shownFor(app, ctx);
   const worst = worstStatus(shown);
   return (
-    <li className="card app-row">
+    <li className="surface app-row">
       <span className={`sdot sdot-${worst}`} aria-hidden="true" />
       <Link
         to="/apps/$project"

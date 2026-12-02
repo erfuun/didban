@@ -1,8 +1,16 @@
+import { Badge } from "@sakaniui/react";
 import { Link } from "@tanstack/react-router";
 import type { ErrorView } from "../api/types";
 import { copy } from "../copy";
 import { count, relative } from "../format";
 import { Sparkline } from "./Sparkline";
+
+const STATUS_BADGE = {
+  new: "danger",
+  seen: "warning",
+  resolved: "success",
+  ignored: "neutral",
+} as const;
 
 export function ErrorList({
   errors,
@@ -20,7 +28,7 @@ export function ErrorList({
       {errors.map((e) => {
         const ago = relative(e.lastSeen, now);
         return (
-          <li key={e.id} className="card error-row">
+          <li key={e.id} className="surface error-row">
             <div className="error-main">
               <Link to="/errors/$id" params={{ id: String(e.id) }}>
                 {e.title}
@@ -53,7 +61,9 @@ export function ErrorList({
                   ? copy.errorList.lastSeenUnknown
                   : copy.errorList.lastSeen(ago)}
               </span>
-              <span className="badge">{copy.errorList.statuses[e.status]}</span>
+              <Badge variant={STATUS_BADGE[e.status]}>
+                {copy.errorList.statuses[e.status]}
+              </Badge>
             </div>
           </li>
         );

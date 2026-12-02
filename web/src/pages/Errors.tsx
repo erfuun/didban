@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { ToggleChip } from "../components/ToggleChip";
 import { errorsQuery } from "../api/queries";
 import type { ErrorStatus } from "../api/types";
 import { ErrorList } from "../components/ErrorList";
@@ -32,15 +33,13 @@ export function ErrorsPage() {
         className="chip-group"
       >
         {ERROR_STATUSES.map((st) => (
-          <button
+          <ToggleChip
             key={st}
-            type="button"
-            className="chip-toggle"
-            aria-pressed={statuses.includes(st)}
+            pressed={statuses.includes(st)}
             onClick={() => toggle(st)}
           >
             {copy.errorList.statuses[st]}
-          </button>
+          </ToggleChip>
         ))}
       </div>
       <PageState query={q} />

@@ -1,3 +1,4 @@
+import { Alert, Button } from "@sakaniui/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -74,12 +75,12 @@ function ContextPanel({
     [q.data, event],
   );
   return (
-    <section className="log-context card" aria-label={copy.logs.contextTitle}>
+    <section className="log-context" aria-label={copy.logs.contextTitle}>
       <div className="log-context-head">
         <h2>{copy.logs.contextTitle}</h2>
-        <button type="button" className="btn btn-small" onClick={onClose}>
+        <Button variant="outline" size="sm" onClick={onClose}>
           {copy.logs.hideContext}
-        </button>
+        </Button>
       </div>
       <PageState query={q} />
       {split && (
@@ -115,10 +116,10 @@ function LiveNotices({ state }: { state: LiveState }) {
   const m = copy.logs;
   if (state.error !== undefined) {
     return (
-      <p role="alert" className="form-error">
-        {state.status === "failed" ? `${m.streamFailed} ` : ""}
-        {describeError(state.error)}
-      </p>
+      <Alert
+        color="danger"
+        description={`${state.status === "failed" ? `${m.streamFailed} ` : ""}${describeError(state.error)}`}
+      />
     );
   }
   return (
@@ -129,14 +130,10 @@ function LiveNotices({ state }: { state: LiveState }) {
         </p>
       )}
       {state.status === "retrying" && (
-        <p role="status" className="notice">
-          {m.retrying}
-        </p>
+        <Alert color="warning" description={m.retrying} />
       )}
       {state.status === "open" && state.reconnected && (
-        <p role="status" className="notice">
-          {m.reconnected}
-        </p>
+        <Alert color="warning" description={m.reconnected} />
       )}
     </>
   );
@@ -208,28 +205,24 @@ function LogViewBody({ search, compact = false }: Props) {
       ) : (
         <div className="log-toolbar">
           {!live && (
-            <button
-              type="button"
-              className="btn"
+            <Button variant="outline"
               disabled={history.isFetching}
               onClick={() => void history.refetch()}
             >
               {history.isFetching ? copy.logs.refreshing : copy.logs.refresh}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn" onClick={() => void copyLink()}>
+          <Button variant="outline" onClick={() => void copyLink()}>
             {copy.logs.copyLink}
-          </button>
-          <button
-            type="button"
-            className="btn"
+          </Button>
+          <Button variant="outline"
             disabled={events.length === 0}
             onClick={() =>
               downloadText(downloadName(search, new Date()), logsToText(events))
             }
           >
             {copy.logs.download}
-          </button>
+          </Button>
           {copyNote && (
             <span role="status" className="muted">
               {copyNote}
@@ -238,9 +231,11 @@ function LogViewBody({ search, compact = false }: Props) {
         </div>
       )}
       {spans.map((s) => (
-        <p key={`${s.host} ${s.span}`} role="status" className="notice">
-          {copy.logs.outage(s.host, s.span)}
-        </p>
+        <Alert
+          key={`${s.host} ${s.span}`}
+          color="warning"
+          description={copy.logs.outage(s.host, s.span)}
+        />
       ))}
       {history.data?.truncated && (
         <p role="status" className="muted">

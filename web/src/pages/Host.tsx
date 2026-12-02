@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Badge, Table } from "@sakaniui/react";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { hostQuery } from "../api/queries";
@@ -39,6 +40,12 @@ const X_VALUES = {
   "30d": axisValuesFor("30d"),
 } satisfies Record<HostRange, (ticks: number[]) => string[]>;
 
+const LEVEL_BADGE = {
+  ok: "success",
+  stale: "warning",
+  down: "danger",
+} as const;
+
 function TopTable({
   title,
   rows,
@@ -56,35 +63,33 @@ function TopTable({
       {rows.length === 0 ? (
         <p className="muted">{m.noContainers}</p>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">{m.columns.service}</th>
-                <th scope="col">{valueLabel}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.container}>
-                  <td>
-                    <Link
-                      to="/apps/$project/$service"
-                      params={{ project: s.project, service: s.service }}
-                    >
-                      <bdi className="mono">
-                        {s.project}
-                        {copy.format.pathSeparator}
-                        {s.service}
-                      </bdi>
-                    </Link>
-                  </td>
-                  <td>{value(s)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table
+          rowKey={(s) => s.container}
+          columns={[
+            {
+              key: "service",
+              header: m.columns.service,
+              render: (s) => (
+                <Link
+                  to="/apps/$project/$service"
+                  params={{ project: s.project, service: s.service }}
+                >
+                  <bdi className="mono">
+                    {s.project}
+                    {copy.format.pathSeparator}
+                    {s.service}
+                  </bdi>
+                </Link>
+              ),
+            },
+            {
+              key: "container",
+              header: valueLabel,
+              render: (s) => value(s),
+            },
+          ]}
+          rows={rows}
+        />
       )}
     </div>
   );
@@ -140,10 +145,9 @@ export function HostPage() {
       {h && seen && level && q.data && (
         <>
           <p>
-            <span className={pending ? "chip" : `chip chip-${level}`}>
-              <span className="dot" aria-hidden="true" />
+            <Badge variant={pending ? "neutral" : LEVEL_BADGE[level]}>
               {pending ? copy.status.unknownPending : hostLevelText(level)}
-            </span>{" "}
+            </Badge>{" "}
             <span className="muted" title={exactTime(seen.lastSeen, now)}>
               {seenText(seen.lastSeen, now)}
             </span>

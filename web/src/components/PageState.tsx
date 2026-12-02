@@ -1,4 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { Alert, Spinner } from "@sakaniui/react";
 import { copy, describeError } from "../copy";
 
 /**
@@ -9,16 +10,15 @@ export function PageState({ query }: { query: UseQueryResult<unknown> }) {
   if (query.isError) {
     const reason = describeError(query.error);
     return (
-      <p role="alert" className="form-error">
-        {query.data ? copy.load.refreshFailed(reason) : reason}
-      </p>
+      <Alert
+        color="danger"
+        description={query.data ? copy.load.refreshFailed(reason) : reason}
+      />
     );
   }
   if (query.isPending) {
     return (
-      <p role="status" className="muted">
-        {copy.load.loading}
-      </p>
+      <Spinner label={copy.load.loading} />
     );
   }
   return null;

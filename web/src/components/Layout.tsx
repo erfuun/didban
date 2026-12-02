@@ -1,5 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet } from "@tanstack/react-router";
+import {
+  Link,
+  Outlet,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
+import {
+  Badge,
+  Button,
+  IconButton,
+  Sidebar,
+  SidebarHeader,
+  SidebarItem,
+} from "@sakaniui/react";
+import {
+  IconBug,
+  IconLayoutDashboard,
+  IconLogout,
+  IconMoon,
+  IconSun,
+  IconTerminal2,
+} from "@sakaniui/react/icons";
 import { useEffect, useState } from "react";
 import { useNow } from "../hooks";
 import { api, clearMe } from "../api/client";
@@ -41,6 +62,12 @@ function useSearchShortcut() {
   }, []);
 }
 
+const LEVEL_BADGE = {
+  ok: "success",
+  stale: "warning",
+  down: "danger",
+} as const;
+
 function HostIndicator() {
   const q = useQuery(overviewQuery);
   const now = useNow(5000);
@@ -48,9 +75,8 @@ function HostIndicator() {
   if (q.isError) {
     return (
       <div className="hosts" role="status" aria-label={copy.hosts.groupLabel}>
-        <span className="chip chip-down" title={copy.hosts.hubUnreachableHint}>
-          <span className="dot" aria-hidden="true" />
-          {copy.hosts.hubUnreachable}
+        <span title={copy.hosts.hubUnreachableHint}>
+          <Badge variant="danger">{copy.hosts.hubUnreachable}</Badge>
         </span>
       </div>
     );
@@ -92,16 +118,15 @@ function HostIndicator() {
             key={h.name}
             to="/hosts/$host"
             params={{ host: h.name }}
-            className={`chip chip-${level}`}
+            className="host-link"
           >
-            <span className="dot" aria-hidden="true" />
-            <bdi className="mono">{h.name}</bdi>
-            {level !== "ok" && (
-              <span className="chip-note">{hostLevelText(level)}</span>
-            )}
-            {level === "ok" && (
-              <span className="sr-only">{hostLevelText("ok")}</span>
-            )}
+            <Badge variant={LEVEL_BADGE[level]}>
+              <bdi className="mono">{h.name}</bdi>
+              {level !== "ok" && <> · {hostLevelText(level)}</>}
+              {level === "ok" && (
+                <span className="sr-only"> {hostLevelText("ok")}</span>
+              )}
+            </Badge>
           </Link>
         );
       })}
@@ -112,6 +137,8 @@ function HostIndicator() {
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   useSearchShortcut();
+  const navigate = useNavigate();
+  const path = useRouterState({ select: (r) => r.location.pathname });
 
   const toggleTheme = () => {
     const next: Theme = theme === "dark" ? "light" : "dark";
@@ -131,48 +158,65 @@ export function Layout() {
     globalThis.location.assign("/login");
   };
 
+  const onOverview =
+    path === "/" || path.startsWith("/apps") || path.startsWith("/hosts");
   return (
     <div className="shell">
       <a className="skip" href="#main">
         {copy.layout.skipToContent}
       </a>
-      <header className="topbar">
-        <Link to="/" className="brand">
-          {copy.appName}
-        </Link>
-        <nav aria-label={copy.nav.label} className="nav">
-          <Link
-            to="/"
-            activeOptions={{ exact: true }}
-            activeProps={{ className: "active" }}
+      <aside className="side">
+        <Sidebar>
+          <SidebarHeader type="brand" title={copy.appName} />
+          {/* Buttons that navigate through the router: a plain href would reload the page. */}
+          <SidebarItem
+            icon={IconLayoutDashboard}
+            label={copy.nav.overview}
+            active={onOverview}
+            onClick={() => void navigate({ to: "/" })}
+          />
+          <SidebarItem
+            icon={IconTerminal2}
+            label={copy.nav.logs}
+            active={path.startsWith("/logs")}
+            onClick={() =>
+              void navigate({ to: "/logs", search: DEFAULT_LOGS_SEARCH })
+            }
+          />
+          <SidebarItem
+            icon={IconBug}
+            label={copy.nav.errors}
+            active={path.startsWith("/errors")}
+            onClick={() => void navigate({ to: "/errors" })}
+          />
+        </Sidebar>
+      </aside>
+      <div className="content">
+        <header className="topbar">
+          <HostIndicator />
+          <div className="spacer" />
+          <IconButton
+            icon={theme === "dark" ? IconSun : IconMoon}
+            variant="ghost"
+            aria-label={
+              theme === "dark"
+                ? copy.layout.themeToLight
+                : copy.layout.themeToDark
+            }
+            onClick={toggleTheme}
+          />
+          <Button
+            variant="ghost"
+            leftIcon={<IconLogout size={16} />}
+            onClick={signOut}
           >
-            {copy.nav.overview}
-          </Link>
-          <Link
-            to="/logs"
-            search={DEFAULT_LOGS_SEARCH}
-            activeProps={{ className: "active" }}
-          >
-            {copy.nav.logs}
-          </Link>
-          <Link to="/errors" activeProps={{ className: "active" }}>
-            {copy.nav.errors}
-          </Link>
-        </nav>
-        <HostIndicator />
-        <div className="spacer" />
-        <button type="button" className="btn btn-quiet" onClick={toggleTheme}>
-          {theme === "dark"
-            ? copy.layout.themeToLight
-            : copy.layout.themeToDark}
-        </button>
-        <button type="button" className="btn btn-quiet" onClick={signOut}>
-          {copy.layout.signOut}
-        </button>
-      </header>
-      <main id="main" className="page" tabIndex={-1}>
-        <Outlet />
-      </main>
+            {copy.layout.signOut}
+          </Button>
+        </header>
+        <main id="main" className="page" tabIndex={-1}>
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

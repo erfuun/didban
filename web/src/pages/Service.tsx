@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Alert } from "@sakaniui/react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { serviceQuery } from "../api/queries";
@@ -138,9 +139,7 @@ export function ServicePage() {
             </>
           )}
           {!logSearch && (
-            <p role="alert" className="form-error">
-              {copy.logs.invalidService}
-            </p>
+            <Alert color="danger" description={copy.logs.invalidService} />
           )}
         </>
       )}

@@ -1,20 +1,23 @@
 /* Both themes come from one set of tokens via light-dark(); data-theme only
    overrides the system preference (set from main.tsx, never inline). */
+/* The look comes from SakaniUI (tokens.css + style.css, imported in main.tsx).
+   These aliases map the names this stylesheet uses onto its semantic tokens, so
+   light, dark and any future re-theme follow the library. SakaniUI switches
+   theme from the `dark` class; data-theme is set alongside it by theme.ts. */
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#f6f7f9, #0f1216);
-  --surface: light-dark(#ffffff, #171b21);
-  --surface-2: light-dark(#eef0f3, #1f242c);
-  --border: light-dark(#d9dde3, #2b323c);
-  --text: light-dark(#1a1f27, #e6e9ee);
-  --muted: light-dark(#596373, #98a2b3);
-  --accent: light-dark(#1f5fd6, #6ea3ff);
-  --accent-text: light-dark(#ffffff, #0b1220);
-  --ok: light-dark(#1a7f45, #4cc17d);
-  --warn: light-dark(#a15c00, #e3a43c);
-  --chart-2: light-dark(#7a4fd0, #b18cff);
-  --down: light-dark(#c4262e, #ff7b82);
-  --focus: light-dark(#1f5fd6, #8db6ff);
+  --bg: var(--color-bg-canvas);
+  --surface: var(--color-bg-surface);
+  --surface-2: var(--color-bg-subtle);
+  --border: var(--color-border-default);
+  --text: var(--color-fg-default);
+  --muted: var(--color-fg-muted);
+  --accent: var(--color-accent-default);
+  --accent-text: var(--color-fg-on-accent);
+  --ok: var(--color-success-solid);
+  --warn: var(--color-warning-solid);
+  --down: var(--color-danger-solid);
+  --chart-2: var(--color-info-solid);
+  --focus: var(--color-border-focus);
   --radius: 8px;
   --font:
     system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
@@ -81,42 +84,47 @@ a {
 .skip:focus {
   top: 0.5rem;
 }
+.shell {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  min-height: 100vh;
+}
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.content {
+  min-width: 0;
+}
 .topbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  padding: 0.6rem 1.25rem;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1.25rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
   z-index: 5;
 }
-.brand {
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--text);
+.host-link {
   text-decoration: none;
 }
-.nav {
-  display: flex;
-  gap: 0.25rem;
-}
-.nav a {
-  color: var(--muted);
-  text-decoration: none;
-  padding: 0.35rem 0.7rem;
-  border-radius: var(--radius);
-}
-.nav a:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.nav a.active {
-  background: var(--surface-2);
-  color: var(--text);
-  font-weight: 600;
+/* Narrow screens: the sidebar becomes a strip above the content. */
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
 }
 .page {
   max-width: 1200px;
@@ -135,87 +143,8 @@ a {
   gap: 0.4rem 0.5rem;
   font-size: 0.88rem;
 }
-.hosts-label {
-  color: var(--muted);
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--text);
-  text-decoration: none;
-  background: var(--bg);
-}
-a.chip:hover {
-  background: var(--surface-2);
-}
-.chip-note {
-  color: var(--muted);
-}
-.dot {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.chip-ok .dot {
-  background: var(--ok);
-}
-.chip-stale .dot {
-  background: var(--warn);
-}
-.chip-down .dot {
-  background: var(--down);
-}
 
 /* Controls */
-.btn {
-  font: inherit;
-  padding: 0.45rem 0.9rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-}
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-.btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.btn-quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent);
-  filter: brightness(1.08);
-}
-input {
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.5rem 0.7rem;
-  width: 100%;
-}
-.form-error {
-  color: var(--down);
-  margin: 0;
-}
 
 /* Login */
 .login {
@@ -223,11 +152,6 @@ input {
   display: grid;
   place-items: center;
   padding: 1.25rem;
-}
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 4px);
 }
 .login-card {
   width: min(100%, 22rem);
@@ -238,12 +162,6 @@ input {
 .login-card h1 {
   margin: 0;
   font-size: 1.25rem;
-}
-.login-card label {
-  display: grid;
-  gap: 0.3rem;
-  font-weight: 600;
-  font-size: 0.9rem;
 }
 
 /* Status dots: colour plus shape, so state does not rely on colour alone */
@@ -294,10 +212,6 @@ h2 {
   border-radius: var(--radius);
   padding: 0.5rem 1rem 0.75rem;
   background: var(--surface);
-}
-.problems h2 {
-  margin-top: 0.25rem;
-  color: var(--down);
 }
 .problems ul {
   margin: 0;
@@ -388,31 +302,6 @@ h2 {
   font-size: 0.85rem;
   color: var(--text);
 }
-.badge {
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0 0.5rem;
-}
-.table-wrap {
-  overflow-x: auto;
-}
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.table th,
-.table td {
-  text-align: start;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-.table thead th {
-  color: var(--muted);
-  font-size: 0.82rem;
-}
 .chart {
   width: 100%;
   min-height: 200px;
@@ -427,22 +316,6 @@ h2 {
 }
 
 /* Logs */
-input[type="checkbox"] {
-  width: auto;
-  padding: 0;
-}
-select {
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.5rem 0.7rem;
-}
-.btn-small {
-  padding: 0.15rem 0.55rem;
-  font-size: 0.85rem;
-}
 .filter-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -456,19 +329,6 @@ select {
   align-items: end;
   gap: 0.75rem 1rem;
 }
-.filter-row label {
-  display: grid;
-  gap: 0.2rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.filter-row label.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text);
-  font-size: 0.95rem;
-}
 .filter-row .grow {
   flex: 1;
   min-width: 14rem;
@@ -476,39 +336,10 @@ select {
 .filter-row > * {
   min-width: 0;
 }
-.check-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.9rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.3rem 0.7rem;
-  margin: 0;
-}
-.check-list legend {
-  color: var(--muted);
-  font-size: 0.85rem;
-  padding: 0 0.3rem;
-}
 .chip-group {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-}
-.chip-toggle {
-  font: inherit;
-  padding: 0.2rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text);
-  cursor: pointer;
-}
-.chip-toggle[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
 }
 .log-toolbar {
   display: flex;
@@ -603,15 +434,6 @@ select {
 }
 
 /* Errors and hosts */
-a.chip-toggle {
-  text-decoration: none;
-}
-.chip-toggle[aria-current="page"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
 .traceback pre {
   margin: 0;
   white-space: pre-wrap;
@@ -666,4 +488,67 @@ a.chip-toggle {
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: 1rem;
   margin-top: 1rem;
+}
+
+/* Surfaces that used to be `.card` */
+.surface,
+.filter-bar,
+.log-context,
+.problems {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+}
+.problems {
+  border-color: var(--color-danger-border);
+  display: grid;
+  gap: 0.5rem;
+}
+.problems-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.login-form {
+  display: grid;
+  gap: 1rem;
+}
+.login-form h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+/* Host range tabs are router links, so they keep link semantics. */
+a.chip-toggle {
+  display: inline-block;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+}
+a.chip-toggle[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.8rem;
+  margin: 0;
+}
+.check-list legend {
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0 0.3rem;
+}
+.select-field {
+  min-width: 10rem;
+}
+.login-form h1 {
+  color: var(--text);
 }

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
+import { Table } from "@sakaniui/react";
 import { appQuery } from "../api/queries";
 import { ErrorList } from "../components/ErrorList";
 import { PageState } from "../components/PageState";
@@ -35,53 +36,56 @@ export function AppPage() {
           {rows.length === 0 ? (
             <p className="muted">{copy.appPage.noServices}</p>
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">{c.service}</th>
-                    <th scope="col">{c.status}</th>
-                    <th scope="col">{c.uptime}</th>
-                    <th scope="col">{c.restarts}</th>
-                    <th scope="col">{c.cpu}</th>
-                    <th scope="col">{c.memory}</th>
-                    <th scope="col">{c.revision}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map(({ s, shown }) => (
-                    <tr key={`${s.host}/${s.service}`}>
-                      <th scope="row">
-                        <Link
-                          to="/apps/$project/$service"
-                          params={{ project: s.project, service: s.service }}
-                        >
-                          <bdi className="mono">{s.service}</bdi>
-                        </Link>
-                      </th>
-                      <td>
-                        <StatusMark shown={shown} />{" "}
-                        {displayLabel(s, shown, findHost(ctx, s.host))}
-                      </td>
-                      <td>
-                        {shown === "unknown"
-                          ? copy.format.none
-                          : duration(s.uptimeSec)}
-                      </td>
-                      <td>{count(s.restartCount)}</td>
-                      <td>{percent(s.cpuPercent)}</td>
-                      <td>{bytes(s.memBytes)}</td>
-                      <td>
-                        <bdi className="mono" title={s.revision}>
-                          {s.revision.slice(0, 8) ||
-                            copy.overview.revisionUnknown}
-                        </bdi>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table
+              rowKey={({ s }) => `${s.host}/${s.service}`}
+              columns={[
+                {
+                  key: "s",
+                  header: c.service,
+                  render: ({ s }) => (
+                    <Link
+                      to="/apps/$project/$service"
+                      params={{ project: s.project, service: s.service }}
+                    >
+                      <bdi className="mono">{s.service}</bdi>
+                    </Link>
+                  ),
+                },
+                {
+                  key: "shown",
+                  header: c.status,
+                  render: ({ s, shown }) => (
+                    <>
+                      <StatusMark shown={shown} />{" "}
+                      {displayLabel(s, shown, findHost(ctx, s.host))}
+                    </>
+                  ),
+                },
+                {
+                  key: "s",
+                  header: c.uptime,
+                  render: ({ s, shown }) =>
+                    shown === "unknown" ? copy.format.none : duration(s.uptimeSec),
+                },
+                {
+                  key: "s",
+                  header: c.restarts,
+                  render: ({ s }) => count(s.restartCount),
+                },
+                { key: "s", header: c.cpu, render: ({ s }) => percent(s.cpuPercent) },
+                { key: "s", header: c.memory, render: ({ s }) => bytes(s.memBytes) },
+                {
+                  key: "s",
+                  header: c.revision,
+                  render: ({ s }) => (
+                    <bdi className="mono" title={s.revision}>
+                      {s.revision.slice(0, 8) || copy.overview.revisionUnknown}
+                    </bdi>
+                  ),
+                },
+              ]}
+              rows={rows}
+            />
           )}
           <h2>{copy.appPage.errors}</h2>
           <ErrorList

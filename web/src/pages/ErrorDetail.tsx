@@ -1,3 +1,4 @@
+import { Alert, Button } from "@sakaniui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { errorDetailQuery, setErrorStatus } from "../api/queries";
@@ -30,15 +31,13 @@ function StatusButtons({ id, current }: { id: string; current: ErrorStatus }) {
         className="chip-group"
       >
         {ERROR_STATUSES.filter((st) => st !== current).map((st) => (
-          <button
+          <Button variant="outline"
             key={st}
-            type="button"
-            className="btn"
             disabled={m.isPending}
             onClick={() => m.mutate(st)}
           >
             {copy.errorDetail.actions[st]}
-          </button>
+          </Button>
         ))}
       </div>
       {m.isPending && (
@@ -47,9 +46,7 @@ function StatusButtons({ id, current }: { id: string; current: ErrorStatus }) {
         </p>
       )}
       {m.isError && (
-        <p role="alert" className="form-error">
-          {describeError(m.error)}
-        </p>
+        <Alert color="danger" description={describeError(m.error)} />
       )}
     </div>
   );

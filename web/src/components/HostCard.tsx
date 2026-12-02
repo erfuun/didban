@@ -1,9 +1,16 @@
 import { Link } from "@tanstack/react-router";
+import { Badge, Card } from "@sakaniui/react";
 import type { HostView } from "../api/types";
 import { copy } from "../copy";
 import { decimal, exactTime, percent, seenText } from "../format";
 import { type HostLevel, hostLevelText } from "../hostStatus";
 import { Sparkline } from "./Sparkline";
+
+const LEVEL_BADGE = {
+  ok: "success",
+  stale: "warning",
+  down: "danger",
+} as const;
 
 export function HostCard({
   host,
@@ -16,15 +23,12 @@ export function HostCard({
 }) {
   const dim = level !== "ok";
   return (
-    <article className="card host-card">
+    <Card className="host-card">
       <header className="host-card-head">
         <Link to="/hosts/$host" params={{ host: host.name }}>
           <bdi className="mono">{host.name}</bdi>
         </Link>
-        <span className={`chip chip-${level}`}>
-          <span className="dot" aria-hidden="true" />
-          {hostLevelText(level)}
-        </span>
+        <Badge variant={LEVEL_BADGE[level]}>{hostLevelText(level)}</Badge>
       </header>
       {dim && (
         <p className="muted" title={exactTime(host.lastSeen, now)}>
@@ -56,6 +60,6 @@ export function HostCard({
           max={100}
         />
       </div>
-    </article>
+    </Card>
   );
 }

@@ -1,3 +1,4 @@
+import { Badge, Button } from "@sakaniui/react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import type { LogEvent } from "../api/types";
 import { copy } from "../copy";
@@ -41,27 +42,23 @@ export const LogRow = memo(function LogRow({
           <span className="log-text mono">{firstLine(event.text)}</span>
         )}
         <div className="log-actions">
-          {anchor && <span className="badge">{copy.logs.anchor}</span>}
+          {anchor && <Badge variant="accent">{copy.logs.anchor}</Badge>}
           {extra > 0 && (
-            <button
-              type="button"
-              className="btn btn-quiet btn-small"
+            <Button variant="ghost" size="sm"
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
             >
               {open
                 ? copy.logs.showLess
                 : copy.logs.showMore(count(extra), extra === 1)}
-            </button>
+            </Button>
           )}
           {onContext && (
-            <button
-              type="button"
-              className="btn btn-quiet btn-small"
+            <Button variant="ghost" size="sm"
               onClick={() => onContext(event)}
             >
               {copy.logs.showContext}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -123,13 +120,11 @@ export function LogList({
       {live && !follow && (
         <p className="log-paused" role="status">
           <span className="muted">{copy.logs.paused}</span>{" "}
-          <button
-            type="button"
-            className="btn btn-small"
+          <Button variant="outline" size="sm"
             onClick={() => setFollow(true)}
           >
             {copy.logs.jumpToLatest}
-          </button>
+          </Button>
         </p>
       )}
     </div>

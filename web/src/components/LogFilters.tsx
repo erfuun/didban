@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { Alert, Button, Checkbox, Input, Select } from "@sakaniui/react";
+import { ToggleChip } from "./ToggleChip";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
 import { isoFromLocalInput, localInputValue } from "../format";
@@ -37,30 +39,22 @@ function CustomRange({
   };
   return (
     <div className="filter-row">
-      <label>
-        {copy.logs.from}
-        <input
-          type="datetime-local"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-        />
-      </label>
-      <label>
-        {copy.logs.to}
-        <input
-          type="datetime-local"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-        />
-      </label>
-      <button type="button" className="btn" onClick={apply}>
+      <Input
+        label={copy.logs.from}
+        type="datetime-local"
+        value={from}
+        onChange={(e) => setFrom(e.target.value)}
+      />
+      <Input
+        label={copy.logs.to}
+        type="datetime-local"
+        value={to}
+        onChange={(e) => setTo(e.target.value)}
+      />
+      <Button variant="outline" onClick={apply}>
         {copy.logs.apply}
-      </button>
-      {bad && (
-        <p role="alert" className="form-error">
-          {copy.logs.badRange}
-        </p>
-      )}
+      </Button>
+      {bad && <Alert color="danger" description={copy.logs.badRange} />}
     </div>
   );
 }
@@ -122,80 +116,69 @@ export function FilterBar({ search }: { search: LogsSearch }) {
   const m = copy.logs;
   return (
     <form
-      className="filter-bar card"
+      className="filter-bar"
       aria-label={m.filters}
       onSubmit={(e) => e.preventDefault()}
     >
       <div className="filter-row">
-        <label>
-          {m.host}
-          <select
+        <div className="select-field">
+          <Select
+            label={m.host}
             value={search.host}
-            onChange={(e) =>
-              go({ host: e.target.value, project: undefined, services: [] })
-            }
-          >
-            {[...new Set([search.host, ...hostNames])].map((h) => (
-              <option key={h} value={h}>
-                {h}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {m.app}
-          <select
+            options={[...new Set([search.host, ...hostNames])].map((h) => ({
+              label: h,
+              value: h,
+            }))}
+            onChange={(host) => go({ host, project: undefined, services: [] })}
+          />
+        </div>
+        <div className="select-field">
+          <Select
+            label={m.app}
             value={search.project ?? ""}
-            onChange={(e) =>
-              go({ project: e.target.value || undefined, services: [] })
+            options={[
+              { label: m.allApps, value: "" },
+              ...(search.project &&
+              !projects.some((p) => p.id === search.project)
+                ? [{ label: search.project, value: search.project }]
+                : []),
+              ...projects.map((p) => ({ label: p.label, value: p.id })),
+            ]}
+            onChange={(project) =>
+              go({ project: project || undefined, services: [] })
             }
-          >
-            <option value="">{m.allApps}</option>
-            {search.project &&
-              !projects.some((p) => p.id === search.project) && (
-                <option value={search.project}>{search.project}</option>
-              )}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         <fieldset className="check-list">
           <legend>{m.services}</legend>
           {serviceNames.length === 0 && (
             <span className="muted">{m.noServices}</span>
           )}
           {serviceNames.map((name) => (
-            <label key={name} className="check">
-              <input
-                type="checkbox"
-                checked={search.services.includes(name)}
-                onChange={() => go({ services: toggle(search.services, name) })}
-              />
-              <bdi className="mono">{name}</bdi>
-            </label>
+            <Checkbox
+              key={name}
+              label={name}
+              checked={search.services.includes(name)}
+              onChange={() => go({ services: toggle(search.services, name) })}
+            />
           ))}
         </fieldset>
       </div>
       <div className="filter-row">
         <div role="group" aria-label={m.levels} className="chip-group">
           {LEVELS.map((l) => (
-            <button
+            <ToggleChip
               key={l}
-              type="button"
-              className="chip-toggle"
-              aria-pressed={search.levels.includes(l)}
+              pressed={search.levels.includes(l)}
               onClick={() => go({ levels: toggle(search.levels, l) })}
             >
               {m.levelNames[l]}
-            </button>
+            </ToggleChip>
           ))}
         </div>
-        <label className="grow">
-          {m.search}
-          <input
+        <div className="grow">
+          <Input
+            label={m.search}
             type="search"
             data-search
             value={text}
@@ -203,24 +186,21 @@ export function FilterBar({ search }: { search: LogsSearch }) {
             placeholder={m.searchPlaceholder}
             onChange={(e) => onText(e.target.value)}
           />
-        </label>
-        <label className="check" title={m.regexHint}>
-          <input
-            type="checkbox"
+        </div>
+        <span title={m.regexHint}>
+          <Checkbox
+            label={m.regex}
             checked={search.regex}
             onChange={(e) => go({ regex: e.target.checked })}
           />
-          {m.regex}
-        </label>
+        </span>
       </div>
       <div className="filter-row">
         <div role="group" aria-label={m.range} className="chip-group">
           {RANGES.map((r) => (
-            <button
+            <ToggleChip
               key={r}
-              type="button"
-              className="chip-toggle"
-              aria-pressed={
+              pressed={
                 r === "custom"
                   ? customOpen || search.range === "custom"
                   : search.range === r
@@ -235,7 +215,7 @@ export function FilterBar({ search }: { search: LogsSearch }) {
               }}
             >
               {m.ranges[r]}
-            </button>
+            </ToggleChip>
           ))}
         </div>
       </div>
