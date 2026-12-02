@@ -767,6 +767,10 @@ func TestWireNames(t *testing.T) {
 	snap := hostSnap(c)
 	snap.Time = e.now.Add(-time.Minute)
 	e.state.Set("risweb", snap, e.now)
+	e.state.SetChecks("risweb", []agentapi.CheckResult{
+		{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: "ok", IntervalSec: 60},
+		{ID: "deploy-runner", Status: "ok", IntervalSec: 60},
+	}, e.now)
 	if err := e.store.SaveSnapshot(ctx, "risweb", snap); err != nil {
 		t.Fatal(err)
 	}
@@ -791,10 +795,11 @@ func TestWireNames(t *testing.T) {
 		return b
 	}
 	const (
-		app     = "label project revision services status"
+		app     = "checks label project revision services status"
 		service = "container cpuPercent health host memBytes memLimit project restartCount revision service state status uptimeSec"
-		host    = "cpuPercent cpuSpark diskMaxPercent lastError lastSeen load1 memUsedPercent name numCpu reachable stale"
+		host    = "checks cpuPercent cpuSpark diskMaxPercent lastError lastSeen load1 memUsedPercent name numCpu reachable stale"
 		errView = "count count24h firstSeen id lastSeen project services spark24h status title"
+		check   = "detail host id label metrics project service stale status summary updatedAt"
 		event   = "container fingerprint host level project service text time"
 	)
 	ov := body("/api/overview")
@@ -812,9 +817,11 @@ func TestWireNames(t *testing.T) {
 		{ov, []any{"apps", 0}, app},
 		{ov, []any{"apps", 0, "services", 0}, service},
 		{ov, []any{"hosts", 0}, host},
+		{ov, []any{"apps", 0, "checks", 0}, check},
+		{ov, []any{"hosts", 0, "checks", 0}, check},
 		{ov, []any{"topErrors", 0}, errView},
 		{body("/api/apps/afraz-prod"), nil, "app errors"},
-		{svcD, nil, "errors series service"},
+		{svcD, nil, "checks errors series service"},
 		{svcD, []any{"series", 0}, "cpuPercent memBytes restartCount time"},
 		{hostD, nil, "host series topCpu topMem"},
 		{hostD, []any{"series", 0}, "cpuPercent diskMaxPercent load1 memUsedPercent time"},
@@ -939,5 +946,116 @@ func TestErrorSampleLooksBackward(t *testing.T) {
 	det := decode[struct{ Sample *eventWire }](t, e.get("/api/errors/"+itoa(g.ID)), http.StatusOK)
 	if det.Sample == nil || det.Sample.Text != "earlier" {
 		t.Fatalf("sample = %+v, want the match from the second before", det.Sample)
+	}
+}
+
+func healthyApps(e *env, checks ...agentapi.CheckResult) {
+	e.state.Set("risweb", hostSnap(
+		container("afraz-prod", "web", "running", "", "aaaaaaa"),
+		container("scholaratlas-prod", "web", "running", "", "bbbbbbb"),
+	), e.now)
+	e.state.SetChecks("risweb", checks, e.now)
+}
+
+func decodeOverview(t *testing.T, e *env) Overview {
+	t.Helper()
+	var ov Overview
+	if err := json.NewDecoder(e.get("/api/overview").Body).Decode(&ov); err != nil {
+		t.Fatal(err)
+	}
+	return ov
+}
+
+func TestChecksShapeAppAndHostStatus(t *testing.T) {
+	e := newEnv(t)
+	healthyApps(e,
+		agentapi.CheckResult{ID: "afraz-http", Label: "Afraz health", Project: "afraz-prod", Service: "web", Status: agentapi.CheckOK, Summary: "HTTP 200", IntervalSec: 60},
+		agentapi.CheckResult{ID: "afraz-search", Label: "Afraz search", Project: "afraz-prod", Service: "web", Status: agentapi.CheckFail, Summary: "exit 1: index empty", Detail: "boom", IntervalSec: 900},
+		agentapi.CheckResult{ID: "scholaratlas-queues", Project: "scholaratlas-prod", Status: agentapi.CheckWarn, IntervalSec: 60},
+		agentapi.CheckResult{ID: "deploy-runner", Label: "Deploy runner", Status: agentapi.CheckOK, IntervalSec: 60},
+	)
+	ov := decodeOverview(t, e)
+	afraz, sa := ov.Apps[0], ov.Apps[1]
+	if afraz.Status != statusDown || len(afraz.Checks) != 2 || afraz.Checks[0].ID != "afraz-http" || afraz.Checks[1].Status != statusDown {
+		t.Errorf("afraz = %+v", afraz)
+	}
+	if sa.Status != statusWarn {
+		t.Errorf("a warn check must degrade a healthy app: %+v", sa)
+	}
+	if len(ov.Hosts) != 1 || len(ov.Hosts[0].Checks) != 1 || ov.Hosts[0].Checks[0].ID != "deploy-runner" {
+		t.Errorf("host checks = %+v", ov.Hosts)
+	}
+	for _, a := range ov.Apps {
+		for _, c := range a.Checks {
+			if c.Host != "risweb" {
+				t.Errorf("check host = %q", c.Host)
+			}
+		}
+	}
+}
+
+func TestServiceDetailListsOnlyItsChecks(t *testing.T) {
+	e := newEnv(t)
+	healthyApps(e,
+		agentapi.CheckResult{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: agentapi.CheckOK, IntervalSec: 60},
+		agentapi.CheckResult{ID: "afraz-async", Project: "afraz-prod", Service: "celery-beat", Status: agentapi.CheckOK, IntervalSec: 300},
+	)
+	var d ServiceDetail
+	if err := json.NewDecoder(e.get("/api/apps/afraz-prod/web").Body).Decode(&d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Checks) != 1 || d.Checks[0].ID != "afraz-http" {
+		t.Errorf("checks = %+v", d.Checks)
+	}
+	var a AppDetail
+	if err := json.NewDecoder(e.get("/api/apps/afraz-prod").Body).Decode(&a); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.App.Checks) != 2 {
+		t.Errorf("app checks = %+v", a.App.Checks)
+	}
+}
+
+func TestStaleChecksDegradeButKeepFailures(t *testing.T) {
+	e := newEnv(t)
+	healthyApps(e,
+		agentapi.CheckResult{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: agentapi.CheckOK, IntervalSec: 60},
+		agentapi.CheckResult{ID: "afraz-search", Project: "afraz-prod", Service: "web", Status: agentapi.CheckFail, IntervalSec: 60},
+		agentapi.CheckResult{ID: "old-but-reported", Project: "scholaratlas-prod", Status: agentapi.CheckOK, IntervalSec: 60, AgeSec: 600},
+	)
+	byID := func() map[string]CheckView {
+		m := map[string]CheckView{}
+		for _, a := range decodeOverview(t, e).Apps {
+			for _, c := range a.Checks {
+				m[c.ID] = c
+			}
+		}
+		return m
+	}
+	got := byID()
+	if got["afraz-http"].Stale || got["afraz-http"].Status != statusOK {
+		t.Errorf("fresh = %+v", got["afraz-http"])
+	}
+	if !got["old-but-reported"].Stale || got["old-but-reported"].Status != statusWarn {
+		t.Errorf("agent-reported age 600s on a 60s check must be stale: %+v", got["old-but-reported"])
+	}
+	e.clock.Advance(4 * time.Minute) // past 3 intervals + grace, no new fetch
+	got = byID()
+	if !got["afraz-http"].Stale || got["afraz-http"].Status != statusWarn {
+		t.Errorf("aged ok = %+v", got["afraz-http"])
+	}
+	if got["afraz-search"].Status != statusDown {
+		t.Errorf("a stale failure must stay down: %+v", got["afraz-search"])
+	}
+}
+
+func TestChecksOfAbsentAppStillShowAnApp(t *testing.T) {
+	e := newEnv(t, func(c *Config) { c.Apps = nil })
+	e.state.SetChecks("risweb", []agentapi.CheckResult{
+		{ID: "x", Project: "other-prod", Status: agentapi.CheckOK, IntervalSec: 60},
+	}, e.now)
+	ov := decodeOverview(t, e)
+	if len(ov.Apps) != 1 || ov.Apps[0].Project != "other-prod" || len(ov.Apps[0].Checks) != 1 {
+		t.Errorf("apps = %+v", ov.Apps)
 	}
 }

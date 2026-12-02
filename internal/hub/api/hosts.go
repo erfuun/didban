@@ -96,6 +96,12 @@ func (s *server) hostView(r *http.Request, h collect.HostState, now time.Time) (
 		return HostView{}, err
 	}
 	v.CPUSpark = cpuSpark(points, now)
+	v.Checks = []CheckView{}
+	for _, c := range checkViews(h, now) {
+		if c.Project == "" {
+			v.Checks = append(v.Checks, c)
+		}
+	}
 	return v, nil
 }
 

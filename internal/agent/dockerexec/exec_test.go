@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -62,8 +63,15 @@ func (d *fakeDaemon) handler() http.Handler {
 			}
 			_ = buf.Flush()
 			if d.hang {
-				time.Sleep(5 * time.Second)
+				time.Sleep(300 * time.Millisecond)
 			}
+			// End the stream like a daemon does: half-close, then wait for the
+			// client to hang up, so unread bytes never turn the close into a reset.
+			if tc, ok := conn.(interface{ CloseWrite() error }); ok {
+				_ = tc.CloseWrite()
+			}
+			_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+			_, _ = io.Copy(io.Discard, conn)
 		case strings.HasSuffix(p, "/exec/exec1/json"):
 			_, _ = w.Write([]byte(`{"ID":"exec1","Running":false,"ExitCode":` + string(rune('0'+d.exit)) + `}`))
 		default:

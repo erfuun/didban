@@ -87,7 +87,13 @@ func (s *server) serviceDetail(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, e)
 		}
 	}
-	writeJSON(w, http.StatusOK, ServiceDetail{Service: svc, Series: containerPointViews(series), Errors: errs})
+	svcChecks := []CheckView{}
+	for _, c := range app.Checks {
+		if c.Service == name {
+			svcChecks = append(svcChecks, c)
+		}
+	}
+	writeJSON(w, http.StatusOK, ServiceDetail{Service: svc, Series: containerPointViews(series), Errors: errs, Checks: svcChecks})
 }
 
 // findApp returns the app with this Compose project. Containers without a
@@ -110,7 +116,13 @@ func (s *server) findApp(project string, now time.Time) (AppView, bool) {
 // projects follow by name, then Other.
 func (s *server) apps(states []collect.HostState, now time.Time) []AppView {
 	byProject := map[string][]ServiceView{}
+	checks := map[string][]CheckView{}
 	for _, h := range states {
+		for _, c := range checkViews(h, now) {
+			if c.Project != "" {
+				checks[c.Project] = append(checks[c.Project], c)
+			}
+		}
 		if h.Snapshot == nil {
 			continue
 		}
@@ -123,11 +135,11 @@ func (s *server) apps(states []collect.HostState, now time.Time) []AppView {
 	listed := map[string]bool{}
 	add := func(project, label string, always bool) {
 		svcs, ok := byProject[project]
-		if (!ok && !always) || listed[project] {
+		if (!ok && len(checks[project]) == 0 && !always) || listed[project] {
 			return
 		}
 		listed[project] = true
-		out = append(out, appView(project, label, svcs))
+		out = append(out, appView(project, label, svcs, checks[project]))
 	}
 	for _, a := range s.Apps {
 		if a.Project != "" {
@@ -135,9 +147,11 @@ func (s *server) apps(states []collect.HostState, now time.Time) []AppView {
 		}
 	}
 	var rest []string
-	for p := range byProject {
-		if p != "" && !listed[p] {
-			rest = append(rest, p)
+	for _, m := range []map[string]bool{keys(byProject), keys(checks)} {
+		for p := range m {
+			if p != "" && !listed[p] && !slices.Contains(rest, p) {
+				rest = append(rest, p)
+			}
 		}
 	}
 	slices.Sort(rest)
@@ -148,14 +162,29 @@ func (s *server) apps(states []collect.HostState, now time.Time) []AppView {
 	return out
 }
 
-func appView(project, label string, svcs []ServiceView) AppView {
+func keys[V any](m map[string]V) map[string]bool {
+	out := make(map[string]bool, len(m))
+	for k := range m {
+		out[k] = true
+	}
+	return out
+}
+
+func appView(project, label string, svcs []ServiceView, checks []CheckView) AppView {
+	if checks == nil {
+		checks = []CheckView{}
+	}
+	slices.SortFunc(checks, func(a, b CheckView) int { return cmp.Compare(a.ID, b.ID) })
 	slices.SortFunc(svcs, func(a, b ServiceView) int {
 		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Container, b.Container))
 	})
 	if len(svcs) == 0 {
-		return AppView{Project: project, Label: label, Status: statusDown, Services: []ServiceView{}}
+		return AppView{Project: project, Label: label, Status: statusDown, Services: []ServiceView{}, Checks: checks}
 	}
-	app := AppView{Project: project, Label: label, Status: statusOK, Services: svcs}
+	app := AppView{Project: project, Label: label, Status: statusOK, Services: svcs, Checks: checks}
+	for _, c := range checks {
+		app.Status = worse(app.Status, c.Status)
+	}
 	for _, v := range svcs {
 		app.Status = worse(app.Status, v.Status)
 		if app.Revision == "" && v.Revision != "" {

@@ -130,13 +130,15 @@ func safeRun(ctx context.Context, c Check) (out Outcome) {
 }
 
 // Results returns the latest result of every check that has run, in the order
-// the checks were defined.
+// the checks were defined, each with its age.
 func (r *Runner) Results() []agentapi.CheckResult {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make([]agentapi.CheckResult, 0, len(r.checks))
+	now := r.now()
 	for _, c := range r.checks {
 		if res, ok := r.results[c.ID]; ok {
+			res.AgeSec = max(0, int64(now.Sub(res.At)/time.Second))
 			out = append(out, res)
 		}
 	}

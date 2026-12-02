@@ -269,3 +269,57 @@ func TestPollerSaveHasOwnDeadline(t *testing.T) {
 		t.Fatalf("save ctx error = %+v (called=%v)", got, ok)
 	}
 }
+
+// checkAPI is a fakeAPI that also serves checks.
+type checkAPI struct {
+	fakeAPI
+	res []agentapi.CheckResult
+	cerr error
+}
+
+func (c *checkAPI) Checks(context.Context) ([]agentapi.CheckResult, error) { return c.res, c.cerr }
+
+var _ CheckAPI = clientAPI{}
+
+func TestPollerStoresChecksAndKeepsThemWhenFetchFails(t *testing.T) {
+	api := &checkAPI{fakeAPI: fakeAPI{snap: sampleSnap()}, res: []agentapi.CheckResult{
+		{ID: "afraz-http", Status: agentapi.CheckOK, Metrics: map[string]float64{"cert_days": 30}},
+	}}
+	p := newPoller(newStore(t), Agent{Name: "h1", API: api})
+	p.PollOnce(t.Context())
+	h := p.State.Hosts()[0]
+	if len(h.Checks) != 1 || h.Checks[0].Metrics["cert_days"] != 30 || !h.ChecksAt.Equal(hubNow) || !h.Reachable {
+		t.Fatalf("checks = %+v", h)
+	}
+
+	api.cerr = errors.New("boom")
+	p.PollOnce(t.Context())
+	h = p.State.Hosts()[0]
+	if len(h.Checks) != 1 || !h.Reachable {
+		t.Fatalf("a failed fetch must keep old checks and not mark the host down: %+v", h)
+	}
+
+	api.cerr = &agentapi.Error{Status: 404, Message: "not found"}
+	p.PollOnce(t.Context())
+	if h = p.State.Hosts()[0]; len(h.Checks) != 1 || !h.Reachable {
+		t.Fatalf("404 = %+v", h)
+	}
+}
+
+func TestPollerIgnoresAgentsWithoutChecks(t *testing.T) {
+	p := newPoller(newStore(t), Agent{Name: "h1", API: &fakeAPI{snap: sampleSnap()}})
+	p.PollOnce(t.Context())
+	if h := p.State.Hosts()[0]; h.Checks != nil || !h.Reachable {
+		t.Fatalf("host = %+v", h)
+	}
+}
+
+func TestSetKeepsChecksAndFailKeepsThem(t *testing.T) {
+	var s State
+	s.SetChecks("h", []agentapi.CheckResult{{ID: "a"}}, hubNow)
+	s.Set("h", sampleSnap(), hubNow)
+	s.Fail("h", errors.New("x"), hubNow)
+	if h := s.Hosts()[0]; len(h.Checks) != 1 {
+		t.Fatalf("checks lost: %+v", h)
+	}
+}

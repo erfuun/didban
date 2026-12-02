@@ -19,13 +19,31 @@ const (
 	statusDown = "down"
 )
 
-// AppView is one Compose project with its services.
+// CheckView is the latest result of one agent check. Status is ok, warn or
+// down. A result that has stopped arriving is Stale and shows as at least warn.
+type CheckView struct {
+	ID        string             `json:"id"`
+	Label     string             `json:"label"`
+	Host      string             `json:"host"`
+	Project   string             `json:"project"`
+	Service   string             `json:"service"`
+	Status    string             `json:"status"`
+	Summary   string             `json:"summary"`
+	Detail    string             `json:"detail"`
+	Metrics   map[string]float64 `json:"metrics"`
+	UpdatedAt time.Time          `json:"updatedAt"`
+	Stale     bool               `json:"stale"`
+}
+
+// AppView is one Compose project with its services and checks. Its Status is
+// the worst of both.
 type AppView struct {
 	Project  string        `json:"project"`
 	Label    string        `json:"label"`
 	Revision string        `json:"revision"`
 	Status   string        `json:"status"`
 	Services []ServiceView `json:"services"`
+	Checks   []CheckView   `json:"checks"`
 }
 
 // ServiceView is one container as the UI shows it.
@@ -58,6 +76,8 @@ type HostView struct {
 	Load1          float64   `json:"load1"`
 	NumCPU         int       `json:"numCpu"`
 	CPUSpark       []float64 `json:"cpuSpark"`
+	// Checks are the host's own checks, those that belong to no Compose project.
+	Checks []CheckView `json:"checks"`
 }
 
 // ErrorView is one error group with its last-24h activity.
@@ -129,6 +149,7 @@ type ServiceDetail struct {
 	Service ServiceView      `json:"service"`
 	Series  []ContainerPoint `json:"series"`
 	Errors  []ErrorView      `json:"errors"`
+	Checks  []CheckView      `json:"checks"`
 }
 
 // HostDetail answers GET /api/hosts/{host}.

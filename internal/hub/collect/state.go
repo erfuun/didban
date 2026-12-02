@@ -2,6 +2,7 @@
 package collect
 
 import (
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -19,6 +20,11 @@ type HostState struct {
 	LastSeen  time.Time
 	LastError string
 	Snapshot  *agentapi.Snapshot
+	// Checks are the agent's latest check results. Like Snapshot they are
+	// immutable once set. ChecksAt is the hub time they were fetched at; each
+	// result's AgeSec counts from then.
+	Checks   []agentapi.CheckResult
+	ChecksAt time.Time
 }
 
 // State holds the live state of all hosts. The zero value is ready to use.
@@ -43,7 +49,24 @@ func (s *State) Set(host string, snap agentapi.Snapshot, at time.Time) {
 	cp.Host.Disks = append([]agentapi.Disk(nil), snap.Host.Disks...)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.put(HostState{Name: host, Reachable: true, LastSeen: at, Snapshot: &cp})
+	h := s.hosts[host]
+	h.Name, h.Reachable, h.LastSeen, h.LastError, h.Snapshot = host, true, at, "", &cp
+	s.put(h)
+}
+
+// SetChecks records the check results fetched from an agent. A failed fetch
+// calls nothing: the old results stay and age out.
+func (s *State) SetChecks(host string, results []agentapi.CheckResult, at time.Time) {
+	cp := make([]agentapi.CheckResult, len(results))
+	for i, r := range results {
+		r.Metrics = maps.Clone(r.Metrics)
+		cp[i] = r
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[host]
+	h.Name, h.Checks, h.ChecksAt = host, cp, at
+	s.put(h)
 }
 
 // Fail records a failed poll. The previous snapshot and LastSeen are kept.

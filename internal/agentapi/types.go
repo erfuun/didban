@@ -107,10 +107,13 @@ type CheckResult struct {
 	Summary string `json:"summary"` // one line
 	Detail  string `json:"detail"`  // longer text, at most MaxCheckDetail bytes
 	// Metrics are named figures such as "cert_days".
-	Metrics     map[string]float64 `json:"metrics"`
-	At          time.Time          `json:"at"`
-	DurationMS  int64              `json:"duration_ms"`
-	IntervalSec int                `json:"interval_sec"`
+	Metrics map[string]float64 `json:"metrics"`
+	At      time.Time          `json:"at"`
+	// AgeSec is how old the result was when the agent served it, on the
+	// agent's own clock, so the hub need not trust that clock to judge staleness.
+	AgeSec      int64 `json:"age_sec"`
+	DurationMS  int64 `json:"duration_ms"`
+	IntervalSec int   `json:"interval_sec"`
 }
 
 // MaxCheckDetail bounds CheckResult.Detail in bytes.
