@@ -1,0 +1,7 @@
+{
+  "name": "agent",
+  "listen": "tcp:0.0.0.0:45880",
+  "proc_root": "/host/proc",
+  "docker": true,
+  "tls": { "ca": "/keys/ca.crt", "cert": "/keys/agent-agent.crt", "key": "/keys/agent-agent.key" }
+}

@@ -1,0 +1,9 @@
+{
+  "listen": "0.0.0.0:8443",
+  "data_dir": "/data",
+  "loki_url": "http://loki:3100",
+  "web_tls": { "cert": "/keys/hub-web.crt", "key": "/keys/hub-web.key" },
+  "pki": { "ca": "/keys/ca.crt", "cert": "/keys/hub-client.crt", "key": "/keys/hub-client.key" },
+  "agents": [{ "name": "agent", "address": "tcp:agent:45880" }],
+  "apps": [{ "project": "didban-dev", "label": "Didban Dev" }]
+}

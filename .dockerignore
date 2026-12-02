@@ -1,0 +1,6 @@
+.git
+.superpowers
+web/node_modules
+web/dist
+deploy/dev/keys
+*.db*

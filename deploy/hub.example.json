@@ -1,0 +1,22 @@
+{
+  "listen": "0.0.0.0:8443",
+  "data_dir": "/data",
+  "loki_url": "http://loki:3100",
+  "web_tls": {
+    "cert": "/etc/didban/hub-web.crt",
+    "key": "/etc/didban/hub-web.key"
+  },
+  "pki": {
+    "ca": "/etc/didban/ca.crt",
+    "cert": "/etc/didban/hub-client.crt",
+    "key": "/etc/didban/hub-client.key"
+  },
+  "agents": [
+    { "name": "risweb", "address": "unix:/run/didban/agent.sock" }
+  ],
+  "apps": [
+    { "project": "afraz-prod", "label": "Afraz" },
+    { "project": "scholaratlas-prod", "label": "ScholarAtlas" },
+    { "project": "didban", "label": "Didban" }
+  ]
+}

@@ -1,0 +1,52 @@
+# Local stack for Docker Desktop. Create the keys first (they are gitignored):
+#   go run ./cmd/didban keys init -out deploy/dev/keys -hub-ip 127.0.0.1 -agent agent
+name: didban-dev
+
+services:
+  hub:
+    build:
+      context: ../..
+      args:
+        VERSION: dev
+    image: didban:dev
+    ports:
+      - "127.0.0.1:${DIDBAN_DEV_PORT:-8443}:8443"
+    command: ["hub", "-config", "/etc/didban/hub.json"]
+    volumes:
+      - didban_data:/data
+      - ./hub.json:/etc/didban/hub.json:ro
+      - ./keys:/keys:ro
+    depends_on:
+      - loki
+      - agent
+
+  # Dev only: root is needed to read the Docker Desktop socket. Production
+  # runs the agent as the unprivileged didban user through systemd.
+  agent:
+    image: didban:dev
+    user: "0"
+    command: ["agent", "-config", "/etc/didban/agent.json"]
+    volumes:
+      - ./agent.json:/etc/didban/agent.json:ro
+      - ./keys:/keys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+
+  loki:
+    image: grafana/loki:3.7.9
+    command:
+      - -config.file=/etc/loki/config.yaml
+    volumes:
+      - ../loki.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+
+  logdemo:
+    image: alpine:3.20
+    command: ["sh", "/logdemo.sh"]
+    volumes:
+      - ./logdemo.sh:/logdemo.sh:ro
+      - ../../testdata/logs:/logs:ro
+
+volumes:
+  didban_data:
+  loki_data:

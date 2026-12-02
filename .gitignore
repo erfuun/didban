@@ -4,3 +4,4 @@
 /deploy/dev/keys/
 *.db*
 /.superpowers/
+/deploy/dev/.env

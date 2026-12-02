@@ -1,0 +1,34 @@
+# Production hub on risweb. The hub binds 0.0.0.0 inside its container; the
+# host-level exposure is this publish, which must name an explicit host IP
+# (checked by internal/deploycheck).
+name: didban
+
+services:
+  hub:
+    image: ${DIDBAN_IMAGE:-didban:local}
+    restart: always
+    ports:
+      - "192.168.51.33:8443:8443"
+    # Lets the nonroot hub open the agent socket (0660, group didban).
+    group_add: ["${DIDBAN_AGENT_GID:?set DIDBAN_AGENT_GID to the didban group id}"]
+    volumes:
+      - didban_data:/data
+      - /etc/didban/hub:/etc/didban:ro
+      - /run/didban:/run/didban
+    depends_on:
+      - loki
+
+  # Loki is unauthenticated, so it publishes no port: only the hub reaches it
+  # over the compose network.
+  loki:
+    image: grafana/loki:3.7.9
+    restart: always
+    command:
+      - -config.file=/etc/loki/config.yaml
+    volumes:
+      - ./loki.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+
+volumes:
+  didban_data:
+  loki_data:

@@ -1,0 +1,11 @@
+{
+  "name": "risweb",
+  "listen": "unix:/run/didban/agent.sock",
+  "proc_root": "/proc",
+  "docker": true,
+  "tls": {
+    "ca": "/etc/didban/ca.crt",
+    "cert": "/etc/didban/agent-risweb.crt",
+    "key": "/etc/didban/agent-risweb.key"
+  }
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=Didban agent
+After=docker.service network.target
+Wants=docker.service
+
+[Service]
+User=didban
+Group=didban
+# Read access to the Docker socket.
+SupplementaryGroups=docker
+ExecStart=/usr/local/bin/didban agent -config /etc/didban/agent.json
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# No RuntimeDirectory: systemd would delete and recreate /run/didban on every
+# restart and orphan the hub container's bind mount. didban.tmpfiles.conf
+# creates it at boot; the agent only replaces the socket file inside it.
+ReadWritePaths=/run/didban
+
+[Install]
+WantedBy=multi-user.target
