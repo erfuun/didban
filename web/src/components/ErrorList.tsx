@@ -1,8 +1,17 @@
+import { Badge, EmptyState } from "@sakaniui/react";
+import { IconCircleCheck } from "@sakaniui/react/icons";
 import { Link } from "@tanstack/react-router";
 import type { ErrorView } from "../api/types";
 import { copy } from "../copy";
 import { count, relative } from "../format";
 import { Sparkline } from "./Sparkline";
+
+const STATUS_BADGE = {
+  new: "danger",
+  seen: "warning",
+  resolved: "success",
+  ignored: "neutral",
+} as const;
 
 export function ErrorList({
   errors,
@@ -14,13 +23,21 @@ export function ErrorList({
   empty: string;
   now: number;
 }) {
-  if (errors.length === 0) return <p className="muted">{empty}</p>;
+  if (errors.length === 0)
+    return (
+      <EmptyState
+        type="no-data"
+        icon={<IconCircleCheck size={18} />}
+        title={empty}
+        description=""
+      />
+    );
   return (
     <ul className="error-list">
       {errors.map((e) => {
         const ago = relative(e.lastSeen, now);
         return (
-          <li key={e.id} className="card error-row">
+          <li key={e.id} className="error-row">
             <div className="error-main">
               <Link to="/errors/$id" params={{ id: String(e.id) }}>
                 {e.title}
@@ -53,7 +70,9 @@ export function ErrorList({
                   ? copy.errorList.lastSeenUnknown
                   : copy.errorList.lastSeen(ago)}
               </span>
-              <span className="badge">{copy.errorList.statuses[e.status]}</span>
+              <Badge variant={STATUS_BADGE[e.status]}>
+                {copy.errorList.statuses[e.status]}
+              </Badge>
             </div>
           </li>
         );

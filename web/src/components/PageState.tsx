@@ -1,4 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { Alert, Skeleton } from "@sakaniui/react";
 import { copy, describeError } from "../copy";
 
 /**
@@ -9,16 +10,22 @@ export function PageState({ query }: { query: UseQueryResult<unknown> }) {
   if (query.isError) {
     const reason = describeError(query.error);
     return (
-      <p role="alert" className="form-error">
-        {query.data ? copy.load.refreshFailed(reason) : reason}
-      </p>
+      <Alert
+        color="danger"
+        description={query.data ? copy.load.refreshFailed(reason) : reason}
+      />
     );
   }
   if (query.isPending) {
     return (
-      <p role="status" className="muted">
-        {copy.load.loading}
-      </p>
+      <div role="status" aria-label={copy.load.loading} className="skeletons">
+        <div className="kpis">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} variant="rect" height={104} />
+          ))}
+        </div>
+        <Skeleton variant="rect" height={260} />
+      </div>
     );
   }
   return null;

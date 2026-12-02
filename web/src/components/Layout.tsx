@@ -1,13 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  Badge,
+  IconButton,
+  Sidebar,
+  SidebarFooter,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarItem,
+} from "@sakaniui/react";
+import {
+  IconBug,
+  IconLayoutDashboard,
+  IconLogout,
+  IconMoon,
+  IconServer,
+  IconSun,
+  IconTerminal2,
+} from "@sakaniui/react/icons";
 import { useEffect, useState } from "react";
 import { useNow } from "../hooks";
-import { api, clearMe } from "../api/client";
+import { api, clearMe, getMe } from "../api/client";
 import { overviewQuery } from "../api/queries";
 import { copy } from "../copy";
+import { Logo } from "./Logo";
+import { relative } from "../format";
+import { dataIsOld, hostLevel } from "../hostStatus";
 import { DEFAULT_LOGS_SEARCH } from "../logsSearch";
-import { dataIsOld, hostLevel, hostLevelText } from "../hostStatus";
 import { queryClient } from "../queryClient";
+import { problemsFor } from "../status";
 import { type Theme, applyTheme, initialTheme, saveTheme } from "../theme";
 
 function isTyping(el: EventTarget | null): boolean {
@@ -41,77 +62,83 @@ function useSearchShortcut() {
   }, []);
 }
 
-function HostIndicator() {
+/** One badge for the whole system, from the same overview poll the pages use. */
+function SystemStatus() {
   const q = useQuery(overviewQuery);
   const now = useNow(5000);
   // A failed refresh keeps the last data around; it must not be shown as healthy.
-  if (q.isError) {
+  if (q.isError)
     return (
-      <div className="hosts" role="status" aria-label={copy.hosts.groupLabel}>
-        <span className="chip chip-down" title={copy.hosts.hubUnreachableHint}>
-          <span className="dot" aria-hidden="true" />
+      <span title={copy.hosts.hubUnreachableHint}>
+        <Badge variant="danger" emphasis="solid">
           {copy.hosts.hubUnreachable}
-        </span>
-      </div>
+        </Badge>
+      </span>
     );
-  }
-  if (!q.data) {
-    return (
-      <div className="hosts" role="status" aria-label={copy.hosts.groupLabel}>
-        <span className="muted">{copy.hosts.loading}</span>
-      </div>
-    );
-  }
+  if (!q.data) return <span className="muted">{copy.hosts.loading}</span>;
   const old = dataIsOld(q.dataUpdatedAt, now);
-  const hosts = q.data.hosts;
-  const first = hosts[0];
-  const notOk = hosts.filter((h) => hostLevel(h, old) !== "ok").length;
+  const p = problemsFor(q.data.apps, q.data.hosts, old);
+  const issues = p.apps.length + p.hosts.length;
   return (
-    <div
-      className="hosts"
-      role="status"
-      aria-label={copy.hosts.groupLabel}
-      title={notOk === 0 ? copy.hosts.allOk : copy.hosts.someNotOk(notOk)}
-    >
-      {first ? (
-        <Link
-          to="/hosts/$host"
-          params={{ host: first.name }}
-          className="hosts-label"
-        >
-          {copy.nav.hosts}
-        </Link>
+    <Link to="/" role="status" aria-label={copy.hosts.groupLabel}>
+      {issues === 0 ? (
+        <Badge variant="success">{copy.dashboard.systemOk}</Badge>
       ) : (
-        <span className="hosts-label">{copy.nav.hosts}</span>
+        <Badge variant="danger">{copy.dashboard.systemIssues(issues)}</Badge>
       )}
-      {hosts.length === 0 && <span className="muted">{copy.hosts.none}</span>}
-      {hosts.map((h) => {
-        const level = hostLevel(h, old);
-        return (
-          <Link
-            key={h.name}
-            to="/hosts/$host"
-            params={{ host: h.name }}
-            className={`chip chip-${level}`}
-          >
-            <span className="dot" aria-hidden="true" />
-            <bdi className="mono">{h.name}</bdi>
-            {level !== "ok" && (
-              <span className="chip-note">{hostLevelText(level)}</span>
-            )}
-            {level === "ok" && (
-              <span className="sr-only">{hostLevelText("ok")}</span>
-            )}
-          </Link>
-        );
-      })}
-    </div>
+    </Link>
+  );
+}
+
+const COLLAPSE_KEY = "didban-sidebar";
+
+function initialCollapsed(): boolean {
+  try {
+    const stored = localStorage.getItem(COLLAPSE_KEY);
+    if (stored !== null) return stored === "1";
+  } catch {
+    // Fall through to the screen-size default.
+  }
+  // Narrow screens start as an icon rail so the content keeps the room.
+  return globalThis.matchMedia?.("(max-width: 760px)").matches ?? false;
+}
+
+/** How fresh the data on screen is: a pulsing dot and the age of the last overview poll. */
+function Freshness() {
+  const q = useQuery(overviewQuery);
+  const now = useNow(1000);
+  if (!q.dataUpdatedAt) return null;
+  const ago = relative(new Date(q.dataUpdatedAt).toISOString(), now);
+  return (
+    <span
+      className="fresh muted"
+      title={new Date(q.dataUpdatedAt).toLocaleString()}
+    >
+      <span className="pulse" aria-hidden="true" />
+      {copy.dashboard.updated(ago ?? copy.format.justNow)}
+    </span>
   );
 }
 
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1");
+      } catch {
+        // The choice then lasts only for this page view.
+      }
+      return !c;
+    });
   useSearchShortcut();
+  const navigate = useNavigate();
+  const path = useRouterState({ select: (r) => r.location.pathname });
+  const overview = useQuery(overviewQuery);
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe });
+  const now = useNow(5000);
+  const old = dataIsOld(overview.dataUpdatedAt, now);
 
   const toggleTheme = () => {
     const next: Theme = theme === "dark" ? "light" : "dark";
@@ -131,48 +158,111 @@ export function Layout() {
     globalThis.location.assign("/login");
   };
 
+  const onOverview = path === "/" || path.startsWith("/apps");
   return (
     <div className="shell">
       <a className="skip" href="#main">
         {copy.layout.skipToContent}
       </a>
-      <header className="topbar">
-        <Link to="/" className="brand">
-          {copy.appName}
-        </Link>
-        <nav aria-label={copy.nav.label} className="nav">
-          <Link
-            to="/"
-            activeOptions={{ exact: true }}
-            activeProps={{ className: "active" }}
-          >
-            {copy.nav.overview}
-          </Link>
-          <Link
-            to="/logs"
-            search={DEFAULT_LOGS_SEARCH}
-            activeProps={{ className: "active" }}
-          >
-            {copy.nav.logs}
-          </Link>
-          <Link to="/errors" activeProps={{ className: "active" }}>
-            {copy.nav.errors}
-          </Link>
-        </nav>
-        <HostIndicator />
-        <div className="spacer" />
-        <button type="button" className="btn btn-quiet" onClick={toggleTheme}>
-          {theme === "dark"
-            ? copy.layout.themeToLight
-            : copy.layout.themeToDark}
-        </button>
-        <button type="button" className="btn btn-quiet" onClick={signOut}>
-          {copy.layout.signOut}
-        </button>
-      </header>
-      <main id="main" className="page" tabIndex={-1}>
-        <Outlet />
-      </main>
+      <aside className="side" aria-label={copy.nav.label}>
+        <Sidebar collapsed={collapsed}>
+          <SidebarHeader
+            type="brand-toggle"
+            title={copy.appName}
+            logo={<Logo />}
+            collapsed={collapsed}
+            onToggle={toggleSidebar}
+          />
+          {!collapsed && (
+            <SidebarGroupLabel>{copy.dashboard.monitor}</SidebarGroupLabel>
+          )}
+          {/* Buttons that navigate through the router: a plain href would reload the page. */}
+          <SidebarItem
+            icon={IconLayoutDashboard}
+            collapsed={collapsed}
+            label={copy.nav.overview}
+            active={onOverview}
+            onClick={() => void navigate({ to: "/" })}
+          />
+          <SidebarItem
+            icon={IconTerminal2}
+            collapsed={collapsed}
+            label={copy.nav.logs}
+            active={path.startsWith("/logs")}
+            onClick={() =>
+              void navigate({ to: "/logs", search: DEFAULT_LOGS_SEARCH })
+            }
+          />
+          <SidebarItem
+            icon={IconBug}
+            collapsed={collapsed}
+            label={copy.nav.errors}
+            active={path.startsWith("/errors")}
+            onClick={() => void navigate({ to: "/errors" })}
+          />
+          {overview.data && overview.data.hosts.length > 0 && (
+            <>
+              {!collapsed && (
+                <SidebarGroupLabel>
+                  {copy.dashboard.hostsGroup}
+                </SidebarGroupLabel>
+              )}
+              {overview.data.hosts.map((h) => (
+                <SidebarItem
+                  key={h.name}
+                  icon={IconServer}
+                  collapsed={collapsed}
+                  label={h.name}
+                  active={path === `/hosts/${encodeURIComponent(h.name)}`}
+                  badge={hostLevel(h, old) === "ok" ? undefined : "!"}
+                  onClick={() =>
+                    void navigate({
+                      to: "/hosts/$host",
+                      params: { host: h.name },
+                    })
+                  }
+                />
+              ))}
+            </>
+          )}
+        </Sidebar>
+        {collapsed ? (
+          <div className="side-foot">
+            <IconButton
+              icon={IconLogout}
+              variant="ghost"
+              aria-label={copy.layout.signOut}
+              onClick={signOut}
+            />
+          </div>
+        ) : (
+          <SidebarFooter
+            type="actions"
+            title={me.data?.username}
+            onSignOut={signOut}
+          />
+        )}
+      </aside>
+      <div className="content">
+        <header className="topbar">
+          <SystemStatus />
+          <div className="spacer" />
+          <Freshness />
+          <IconButton
+            icon={theme === "dark" ? IconSun : IconMoon}
+            variant="ghost"
+            aria-label={
+              theme === "dark"
+                ? copy.layout.themeToLight
+                : copy.layout.themeToDark
+            }
+            onClick={toggleTheme}
+          />
+        </header>
+        <main id="main" className="page" tabIndex={-1}>
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

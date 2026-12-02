@@ -1,3 +1,4 @@
+import { Badge, Button } from "@sakaniui/react";
 import { useMemo, useState } from "react";
 import { copy } from "../copy";
 import { type Frame, groupFrames, splitTraceback } from "../traceback";
@@ -11,7 +12,7 @@ function FrameItem({ frame }: { frame: Frame }) {
           {" "}
           {copy.traceback.location(frame.line, frame.fn)}
         </span>
-        {frame.app && <span className="badge">{copy.traceback.appFrame}</span>}
+        {frame.app && <Badge variant="accent">{copy.traceback.appFrame}</Badge>}
       </div>
       {frame.code && <pre className="tb-code">{frame.code}</pre>}
     </li>
@@ -22,16 +23,14 @@ function LibraryRun({ frames }: { frames: Frame[] }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="tb-run">
-      <button
-        type="button"
-        className="btn btn-small btn-quiet"
+      <Button variant="ghost" size="sm"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         {open
           ? copy.traceback.hideLibraryFrames(frames.length)
           : copy.traceback.libraryFrames(frames.length)}
-      </button>
+      </Button>
       {open && (
         <ol className="tb-frames">
           {frames.map((f, i) => (

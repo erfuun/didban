@@ -19,8 +19,11 @@ export function initialTheme(): Theme {
     : "light";
 }
 
+/** `data-theme` drives our own rules and the chart colours; SakaniUI themes itself from the `dark` class. */
 export function applyTheme(theme: Theme) {
-  document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.classList.toggle("dark", theme === "dark");
 }
 
 export function saveTheme(theme: Theme) {

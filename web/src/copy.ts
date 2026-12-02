@@ -65,6 +65,49 @@ export const copy = {
     noErrors: "No errors in the last 24 hours.",
     revisionUnknown: "unknown",
     servicesLabel: "Services",
+    columnApp: "App",
+  },
+  dashboard: {
+    monitor: "Monitor",
+    hostsGroup: "Hosts",
+    systemOk: "All systems operational",
+    systemIssues: (n: number) => plural(n, "issue", "issues"),
+    kpi: {
+      apps: "Apps healthy",
+      services: "Services running",
+      hosts: "Hosts reporting",
+      cpu: "Average CPU",
+      ofTotal: (n: number, total: number) => `${n} of ${total}`,
+      allGood: "All healthy",
+      appsDown: (n: number) => `${n} down`,
+      servicesDown: (n: number) => `${n} not running`,
+      hostsDown: (n: number) => `${n} not reporting`,
+    },
+    units: {
+      percent: "Percent",
+      megabytes: "Megabytes",
+      load: "1-minute load against vCPUs",
+    },
+    appStatus: {
+      ok: "Healthy",
+      warn: "Degraded",
+      down: "Down",
+      unknown: "Unknown",
+    },
+    charts: "Resource usage",
+    containers: "Containers",
+    signedIn: "Signed in",
+    pageTitle: (t: string) => `${t} · Didban`,
+    updated: (ago: string) => `Updated ${ago}`,
+    expand: "Expand sidebar",
+    hero: {
+      okTitle: "All systems operational",
+      okBody: (apps: number, hosts: number) =>
+        `${plural(apps, "app", "apps")} and ${plural(hosts, "host", "hosts")} are healthy.`,
+      badTitle: (n: number) =>
+        n === 1 ? "1 issue needs attention" : `${n} issues need attention`,
+      badBody: "Start with the items below.",
+    },
   },
   hostCard: {
     cpu: "CPU",
@@ -272,6 +315,12 @@ export const copy = {
     someNotOk: (n: number) => `${plural(n, "host", "hosts")} not reporting`,
   },
   login: {
+    tagline: "Know what is running, and what just broke.",
+    points: [
+      "Live status for every app and host",
+      "Logs and grouped errors in one place",
+      "Self-hosted, with no data leaving your servers",
+    ],
     title: "Sign in to Didban",
     username: "Username",
     password: "Password",
