@@ -9,6 +9,7 @@ import {
 import type { HostRange } from "../routeSearch";
 import type {
   AppDetail,
+  DatabaseResult,
   ErrorDetail,
   ErrorStatus,
   ErrorView,
@@ -25,6 +26,12 @@ export const OVERVIEW_POLL_MS = 15_000;
 export const overviewQuery = queryOptions({
   queryKey: ["overview"],
   queryFn: () => api.get<Overview>("/api/overview"),
+  refetchInterval: OVERVIEW_POLL_MS,
+});
+
+export const databaseQuery = queryOptions({
+  queryKey: ["database"],
+  queryFn: () => api.get<DatabaseResult>("/api/database"),
   refetchInterval: OVERVIEW_POLL_MS,
 });
 

@@ -20,6 +20,7 @@ function ev(text: string, time = "2026-11-27T10:00:00Z"): LogEvent {
     level: "info",
     text,
     fingerprint: "",
+    source: "docker",
   };
 }
 

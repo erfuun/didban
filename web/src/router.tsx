@@ -9,6 +9,7 @@ import { getMe } from "./api/client";
 import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
 import { AppPage } from "./pages/App";
+import { DatabasePage } from "./pages/Database";
 import { ErrorDetailPage } from "./pages/ErrorDetail";
 import { ErrorsPage } from "./pages/Errors";
 import { HostPage } from "./pages/Host";
@@ -91,6 +92,11 @@ const routes = [
       ],
     },
     component: LogsPage,
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/database",
+    component: DatabasePage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,

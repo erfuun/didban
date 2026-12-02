@@ -4,6 +4,7 @@ import type {
   HostView,
   ServiceView,
   Status,
+  UnitView,
 } from "./api/types";
 import { copy } from "./copy";
 import { type HostLevel, hostLevel } from "./hostStatus";
@@ -58,6 +59,16 @@ export function checkShown(
 ): DisplayStatus {
   if (!host || hostLevel(host, dataOld) !== "ok") return "unknown";
   return check.status;
+}
+
+/** The status to show for a unit; like a check, it proves nothing on a silent host. */
+export function unitShown(
+  unit: UnitView,
+  host: HostView | undefined,
+  dataOld: boolean,
+): DisplayStatus {
+  if (!host || hostLevel(host, dataOld) !== "ok") return "unknown";
+  return unit.status;
 }
 
 const SEVERITY: Record<DisplayStatus, number> = {
