@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 
@@ -45,67 +46,99 @@ func New() (*Runner, error) {
 // abandoned: Docker cannot signal an exec, so the process may keep running in
 // the container, which is why the next run waits for this one to return.
 func (r *Runner) Run(ctx context.Context, project, service string, argv []string, maxOut int) (code int, out string, err error) {
-	if len(argv) == 0 {
-		return 0, "", errors.New("exec: empty command")
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	buf := &capped{max: maxOut}
+	code, err = r.stream(ctx, project, service, argv, buf)
+	return code, buf.String(), err
+}
 
-	id, err := r.find(ctx, project, service)
+// Stream is Run for a long command: the output goes to out as it arrives
+// instead of being collected. It does not take part in Run's serialization, so
+// a long action never holds up the checks. out must not fail.
+func (r *Runner) Stream(ctx context.Context, project, service string, argv []string, out io.Writer) (int, error) {
+	return r.stream(ctx, project, service, argv, out)
+}
+
+func (r *Runner) stream(ctx context.Context, project, service string, argv []string, out io.Writer) (int, error) {
+	if len(argv) == 0 {
+		return 0, errors.New("exec: empty command")
+	}
+	id, err := r.find(ctx, project, service, true)
 	if err != nil {
-		return 0, "", err
+		return 0, err
 	}
 	created, err := r.cli.ExecCreate(ctx, id, client.ExecCreateOptions{
 		AttachStdout: true, AttachStderr: true, Cmd: argv,
 	})
 	if err != nil {
-		return 0, "", fmt.Errorf("exec create: %w", err)
+		return 0, fmt.Errorf("exec create: %w", err)
 	}
 	att, err := r.cli.ExecAttach(ctx, created.ID, client.ExecAttachOptions{})
 	if err != nil {
-		return 0, "", fmt.Errorf("exec start: %w", err)
+		return 0, fmt.Errorf("exec start: %w", err)
 	}
 	defer att.Close()
 	// Closing the connection on cancellation unblocks the read below.
 	stop := context.AfterFunc(ctx, att.Close)
 	defer stop()
 
-	buf := &capped{max: maxOut}
-	if _, err := stdcopy.StdCopy(buf, buf, att.Reader); err != nil && ctx.Err() == nil {
-		return 0, buf.String(), fmt.Errorf("exec output: %w", err)
+	if _, err := stdcopy.StdCopy(out, out, att.Reader); err != nil && ctx.Err() == nil {
+		return 0, fmt.Errorf("exec output: %w", err)
 	}
 	if ctx.Err() != nil {
-		return 0, buf.String(), ctx.Err()
+		return 0, ctx.Err()
 	}
 	for {
 		ins, err := r.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
 		if err != nil {
-			return 0, buf.String(), fmt.Errorf("exec inspect: %w", err)
+			return 0, fmt.Errorf("exec inspect: %w", err)
 		}
 		if !ins.Running {
-			return ins.ExitCode, buf.String(), nil
+			return ins.ExitCode, nil
 		}
 		select {
 		case <-ctx.Done():
-			return 0, buf.String(), ctx.Err()
+			return 0, ctx.Err()
 		case <-time.After(pollEvery):
 		}
 	}
 }
 
-// find returns the ID of the running container of a Compose service.
-func (r *Runner) find(ctx context.Context, project, service string) (string, error) {
-	res, err := r.cli.ContainerList(ctx, client.ContainerListOptions{
-		Filters: make(client.Filters).
-			Add("label", "com.docker.compose.project="+project).
-			Add("label", "com.docker.compose.service="+service).
-			Add("status", "running"),
-	})
+// restartGrace is how long Docker waits for a container to stop before it
+// kills it.
+const restartGrace = 30
+
+// Restart restarts the container of project/service, whatever its state.
+func (r *Runner) Restart(ctx context.Context, project, service string) error {
+	id, err := r.find(ctx, project, service, false)
+	if err != nil {
+		return err
+	}
+	grace := restartGrace
+	if _, err := r.cli.ContainerRestart(ctx, id, client.ContainerRestartOptions{Timeout: &grace}); err != nil {
+		return fmt.Errorf("restart: %w", err)
+	}
+	return nil
+}
+
+// find returns the ID of the container of a Compose service.
+func (r *Runner) find(ctx context.Context, project, service string, runningOnly bool) (string, error) {
+	f := make(client.Filters).
+		Add("label", "com.docker.compose.project="+project).
+		Add("label", "com.docker.compose.service="+service)
+	if runningOnly {
+		f.Add("status", "running")
+	}
+	res, err := r.cli.ContainerList(ctx, client.ContainerListOptions{All: !runningOnly, Filters: f})
 	if err != nil {
 		return "", fmt.Errorf("list containers: %w", err)
 	}
 	if len(res.Items) == 0 {
-		return "", fmt.Errorf("no running container for %s/%s", project, service)
+		if runningOnly {
+			return "", fmt.Errorf("no running container for %s/%s", project, service)
+		}
+		return "", fmt.Errorf("no container for %s/%s", project, service)
 	}
 	return res.Items[0].ID, nil
 }

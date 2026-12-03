@@ -360,3 +360,50 @@ export interface TelegramTest {
   path: string;
   error: string;
 }
+
+export type ActionKind = "restart" | "exec";
+/** `lost`: the hub could no longer reach the agent that was running it. */
+export type RunState = "running" | "ok" | "failed" | "lost";
+
+export interface RunView {
+  id: number;
+  host: string;
+  action: string;
+  label: string;
+  project: string;
+  service: string;
+  kind: ActionKind;
+  actor: string;
+  state: RunState;
+  exitCode: number;
+  error: string;
+  /** Only set on the single-run endpoint. */
+  output: string;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface ActionView {
+  id: string;
+  label: string;
+  project: string;
+  service: string;
+  kind: ActionKind;
+  command: string;
+  confirm: string;
+  running: boolean;
+  /** The run in progress, 0 when none. */
+  runId: number;
+  last: RunView | null;
+}
+
+export interface HostActionsView {
+  host: string;
+  reachable: boolean;
+  actions: ActionView[];
+}
+
+export interface ActionsResult {
+  hosts: HostActionsView[];
+  runs: RunView[];
+}

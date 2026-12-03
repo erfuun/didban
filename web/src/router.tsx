@@ -8,6 +8,7 @@ import { EmptyState } from "@sakaniui/react";
 import { getMe } from "./api/client";
 import { Layout } from "./components/Layout";
 import { copy, describeError } from "./copy";
+import { ActionsPage, RunPage } from "./pages/Actions";
 import { AlertsPage } from "./pages/Alerts";
 import { AppPage } from "./pages/App";
 import { DatabasePage } from "./pages/Database";
@@ -104,6 +105,16 @@ const routes = [
     getParentRoute: () => shellRoute,
     path: "/alerts",
     component: AlertsPage,
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/actions",
+    component: ActionsPage,
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/actions/$id",
+    component: RunPage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,
