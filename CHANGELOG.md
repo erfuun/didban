@@ -7,6 +7,10 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
+### Fixed
+
+- `install.sh` no longer fails when there is no controlling terminal (non-interactive ssh, CI).
+
 ## [0.1.1] - 2026-12-03
 
 ### Added
