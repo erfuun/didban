@@ -8,6 +8,8 @@ whose `## [x.y.z]` section is missing.
 ## [Unreleased]
 
 ### Added
+- Static landing page in `site/`, published to GitHub Pages by
+  `.github/workflows/pages.yml`.
 - Documentation site built with MkDocs (Material theme): getting started, a
   user guide for every UI page, operations, reference (config, CLI, HTTP API,
   security, build tags) and project pages. It is published at `/docs/` next to
