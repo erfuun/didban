@@ -7,7 +7,11 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
-First release will be `v0.1.0`; move these entries under that heading when tagging.
+## [0.1.0] - 2026-12-03
+
+First release. Nothing has run on the production hosts yet: deploy with
+`docs/operations/install.md` and check the items under "Known gaps" in
+`docs/development.md` against the real hosts.
 
 ### Added
 - M1: agent, hub, Docker log collection, error groups, and the Overview, App,
