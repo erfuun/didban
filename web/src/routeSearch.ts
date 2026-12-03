@@ -65,3 +65,15 @@ export function validateHostSearch(raw: Record<string, unknown>): HostSearch {
   const r = HOST_RANGES.find((x) => x === raw.range);
   return stripHostDefaults({ range: r });
 }
+
+/** Percentiles need enough samples to mean something, so the page opens on a day. */
+export const DEFAULT_PERF_RANGE: HostRange = "24h";
+
+export function stripPerfDefaults(s: HostSearch): HostSearch {
+  return s.range && s.range !== DEFAULT_PERF_RANGE ? { range: s.range } : {};
+}
+
+export function validatePerfSearch(raw: Record<string, unknown>): HostSearch {
+  const r = HOST_RANGES.find((x) => x === raw.range);
+  return stripPerfDefaults({ range: r });
+}

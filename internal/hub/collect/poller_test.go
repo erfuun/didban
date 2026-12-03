@@ -382,3 +382,37 @@ func TestStateSetKeepsUnitsAndPostgres(t *testing.T) {
 		t.Fatalf("lost: %+v", h)
 	}
 }
+
+func TestPollerKeepsCheckHistory(t *testing.T) {
+	st := newStore(t)
+	api := &checkAPI{fakeAPI: fakeAPI{snap: sampleSnap()}, res: []agentapi.CheckResult{
+		{ID: "afraz-http", Status: agentapi.CheckOK, AgeSec: 5, Metrics: map[string]float64{"latency_ms": 180}},
+	}}
+	p := newPoller(st, Agent{Name: "h1", API: api})
+	p.PollOnce(t.Context())
+	p.PollOnce(t.Context()) // the same run fetched again is not a second sample
+	got, err := st.CheckPerformance(t.Context(), hubNow.Add(-time.Hour), hubNow.Add(time.Hour), 4)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got=%v err=%v", got, err)
+	}
+	if c := got[0]; c.Host != "h1" || c.ID != "afraz-http" || c.Runs != 1 || c.Latency.P99 != 180 {
+		t.Fatalf("history = %+v", c)
+	}
+}
+
+// checkSaverFails is a store whose check history cannot be written.
+type checkSaverFails struct{ failingStore }
+
+func (*checkSaverFails) SaveCheckResults(context.Context, string, time.Time, []agentapi.CheckResult) error {
+	return errors.New("disk full")
+}
+
+func TestPollerCheckHistoryFailureKeepsHostReachable(t *testing.T) {
+	api := &checkAPI{fakeAPI: fakeAPI{snap: sampleSnap()}, res: []agentapi.CheckResult{{ID: "a", Status: agentapi.CheckOK}}}
+	p := newPoller(&checkSaverFails{}, Agent{Name: "h1", API: api})
+	p.PollOnce(t.Context())
+	h := p.State.Hosts()[0]
+	if !h.Reachable || len(h.Checks) != 1 {
+		t.Fatalf("host = %+v", h)
+	}
+}

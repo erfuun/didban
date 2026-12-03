@@ -21,10 +21,13 @@ import { stripDefaults, validateLogsSearch } from "./logsSearch";
 import {
   stripErrorsDefaults,
   stripHostDefaults,
+  stripPerfDefaults,
   validateErrorsSearch,
   validateHostSearch,
+  validatePerfSearch,
 } from "./routeSearch";
 import { Overview } from "./pages/Overview";
+import { PerformancePage } from "./pages/Performance";
 import { ServicePage } from "./pages/Service";
 import { SettingsPage } from "./pages/Settings";
 
@@ -137,6 +140,17 @@ const routes = [
     getParentRoute: () => shellRoute,
     path: "/errors/$id",
     component: ErrorDetailPage,
+  }),
+  createRoute({
+    getParentRoute: () => shellRoute,
+    path: "/performance",
+    validateSearch: validatePerfSearch,
+    search: {
+      middlewares: [
+        ({ search, next }) => stripPerfDefaults(next(search)) as typeof search,
+      ],
+    },
+    component: PerformancePage,
   }),
   createRoute({
     getParentRoute: () => shellRoute,

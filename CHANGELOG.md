@@ -8,6 +8,13 @@ whose `## [x.y.z]` section is missing.
 ## [Unreleased]
 
 ### Added
+- Performance page (`/performance`, `GET /api/performance`): p50, p90, p95 and
+  p99 response times and availability for every agent check, with a percentile
+  chart per check, and p50, p95 and p99 of CPU, memory and load for every host,
+  over 1 h, 24 h, 7 d or 30 d. Every check run is now stored for 30 days
+  (migration `0006_check_samples.sql`, about one row a minute per check), so
+  percentiles are exact. Host percentiles over 7 d and 30 d are taken over the
+  5-minute averages and the page says so.
 - Static landing page in `site/`, published to GitHub Pages by
   `.github/workflows/pages.yml`.
 - Documentation site built with MkDocs (Material theme): getting started, a

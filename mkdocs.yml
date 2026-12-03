@@ -103,6 +103,7 @@ nav:
       - Logs: user-guide/logs.md
       - Errors: user-guide/errors.md
       - Hosts: user-guide/hosts.md
+      - Performance: user-guide/performance.md
       - Database: user-guide/database.md
       - Alerts: user-guide/alerts.md
       - Actions: user-guide/actions.md
