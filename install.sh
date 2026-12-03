@@ -51,5 +51,5 @@ echo "Installed $BIN ($("$BIN" version))"
 
 # When piped from curl, stdin is the script; give the installer the terminal
 # so it can ask for the admin password.
-if [ -r /dev/tty ]; then exec "$BIN" install "$@" </dev/tty; fi
+if (: </dev/tty) 2>/dev/null; then exec "$BIN" install "$@" </dev/tty; fi
 exec "$BIN" install "$@"
