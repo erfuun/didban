@@ -52,8 +52,15 @@ in [docs/development.md](docs/development.md).
 
 ## Install
 
-Production install on the host is in
-[docs/operations/install.md](docs/operations/install.md). The latest release is
+Production install is one command (see
+[docs/operations/install.md](docs/operations/install.md)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh \
+  | sudo sh -s -- hub --hub-ip 192.168.51.33 --db risdb=10.0.200.42
+```
+
+ The latest release is
 [v0.1.0](https://github.com/erfuun/didban/releases/tag/v0.1.0). Each tagged
 release publishes `didban_<version>_linux_{amd64,arm64}.tar.gz` with
 `SHA256SUMS`, and the image `ghcr.io/erfuun/didban:<version>`.

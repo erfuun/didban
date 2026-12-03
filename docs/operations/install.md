@@ -1,5 +1,44 @@
 # Install on risweb
 
+## Quick install (one command)
+
+On risweb, as an administrator, with Docker and the Compose plugin installed.
+This installs the agent and the hub, creates the certificates, starts Loki, and
+asks for the admin password. Add `--db NAME=IP` for each PostgreSQL host and
+`--agent NAME=IP` for any other host:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh \
+  | sudo sh -s -- hub --hub-ip 192.168.51.33 --db risdb=10.0.200.42 --timezone Asia/Tehran
+```
+
+The script downloads the latest release (`DIDBAN_VERSION=0.1.0` pins one),
+checks it against `SHA256SUMS`, installs `/usr/local/bin/didban`, and runs
+`didban install hub`. The hub image is `ghcr.io/erfuun/didban:<version>`; to use
+one you built yourself, add `--image didban:local`. Re-running it is safe: the
+CA, `agent.json` and `hub.json` are never overwritten.
+
+For each `--db`/`--agent` host it writes `/etc/didban/bundles/agent-NAME.tar.gz`
+(it contains that host's private key; delete it after copying). On that host:
+
+```sh
+scp /etc/didban/bundles/agent-risdb.tar.gz root@10.0.200.42:/root/
+ssh root@10.0.200.42 'curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sh -s -- agent --bundle /root/agent-risdb.tar.gz'
+```
+
+That installs the binary and the agent service, and for a `--db` host also
+creates the read-only PostgreSQL role `didban` (`pg_monitor`) and the
+`systemd-journal` group membership. It then prints the one firewall command
+left to run (allow the hub's IP on port 45880). The hub shows the new host
+within a minute. Open `https://192.168.51.33:8443/`; the certificate is signed
+by `/etc/didban/pki/ca.crt`.
+
+`didban install hub -h` lists every flag. The named actions stay off; turn them
+on as described in [Named actions](actions.md). The manual steps below do the
+same thing by hand.
+
+## Manual install
+
 Didban is two processes: the **agent** (a systemd service on the host, with
 Docker and `/proc` access) and the **hub** (a container that polls the agent,
 stores data, serves the UI and talks to Loki). The old monitoring stack
