@@ -33,13 +33,13 @@
 .btn--primary:active { background: color-mix(in oklab, var(--color-accent) 80%, black); }
 
 /* hero: Corridor */
-.hero { display: flex; overflow: clip; height: calc(100svh - 73px); padding-top: var(--space-3xl); }
+.hero { display: flex; height: calc(100svh - 73px); padding-block: var(--space-3xl) var(--space-xl); }
 .hero > .container { display: flex; flex-direction: column; min-height: 0; }
-.hero__col { max-width: 52ch; margin-inline: auto; text-align: center; display: grid; justify-items: center; gap: var(--space-lg); }
-.hero h1 { font-size: var(--text-display); max-width: 14ch; }
+.hero__col { max-width: 64ch; margin-inline: auto; text-align: center; display: grid; justify-items: center; gap: var(--space-lg); }
+.hero h1 { font-size: var(--text-display); max-width: 24ch; }
 .hero .lead { color: var(--color-ink-2); }
 .hero .actions { justify-content: center; margin-top: var(--space-sm); }
-.hero__shot { flex: 1 1 0; min-height: 0; width: 100%; margin: var(--space-2xl) auto 0; max-width: 1100px; border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.hero__shot { flex: 1 1 0; min-height: 0; width: 100%; margin: var(--space-2xl) auto 0; max-width: 1100px; }
 .hero__shot > img { object-position: top left; }
 @media (max-width: 60rem) { .hero { display: block; height: auto; padding-top: var(--space-3xl); } .hero > .container { display: block; } .hero__shot { aspect-ratio: 4 / 3; } }
 
