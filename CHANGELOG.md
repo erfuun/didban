@@ -7,6 +7,8 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
 ### Added
 
 - One-command install: `install.sh` downloads and verifies a release, and `didban install hub` / `didban install agent` set up the service user, certificates, agent, hub, Loki and the remote-agent bundles. The manual steps remain in `docs/operations/install.md`.
