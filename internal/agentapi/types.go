@@ -184,3 +184,48 @@ type Postgres struct {
 	Databases         []PGDatabase `json:"databases"`
 	CollectedAt       time.Time    `json:"collected_at"`
 }
+
+// Action kinds.
+const (
+	ActionRestart = "restart" // restart the service's container
+	ActionExec    = "exec"    // run one fixed command inside it
+)
+
+// Action is one entry of the agent's compiled-in action list, served by
+// GET /v1/actions. Command is for display only: nothing the hub or a user
+// sends ever reaches the agent as a command.
+type Action struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Project string `json:"project"`
+	Service string `json:"service"`
+	Kind    string `json:"kind"`
+	Command string `json:"command,omitempty"`
+	// Confirm names exactly what will happen; the UI shows it in the dialog.
+	Confirm string `json:"confirm"`
+	// Running is the id of the run in progress, empty when none is.
+	Running string `json:"running,omitempty"`
+}
+
+// Run states.
+const (
+	RunRunning = "running"
+	RunOK      = "ok"
+	RunFailed  = "failed"
+)
+
+// MaxRunOutput bounds the output an agent keeps for one run.
+const MaxRunOutput = 64 << 10
+
+// ActionRun is one execution of an action, served by
+// POST /v1/actions/run/{id} (202) and GET /v1/actions/runs/{run}.
+type ActionRun struct {
+	Run        string    `json:"run"`
+	Action     string    `json:"action"`
+	State      string    `json:"state"`
+	ExitCode   int       `json:"exit_code"`
+	Error      string    `json:"error,omitempty"`
+	Output     string    `json:"output"`
+	StartedAt  time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at"`
+}

@@ -50,6 +50,8 @@ type Store interface {
 	ListMutes(ctx context.Context, now time.Time) ([]store.Mute, error)
 	SaveMute(ctx context.Context, m store.Mute) error
 	DeleteMute(ctx context.Context, kind store.MuteKind, target string) error
+	ListActionRuns(ctx context.Context, limit int) ([]store.ActionRun, error)
+	GetActionRun(ctx context.Context, id int64) (store.ActionRun, error)
 }
 
 // AlertSource lists the alerts that are firing; *alert.Engine is one.
@@ -85,6 +87,8 @@ type Config struct {
 	// Alerts and Settings serve the Alerts and Settings pages.
 	Alerts   AlertSource
 	Settings SettingsService
+	// Actions serves the Actions page; nil when no agent offers actions.
+	Actions ActionService
 	// PublicURL is the hub config's public_url; the Settings page says whether
 	// messages carry links.
 	PublicURL string
@@ -150,6 +154,9 @@ func New(c Config) http.Handler {
 	protected("GET /api/alerts", s.alertsList)
 	protected("POST /api/alerts/mute", s.muteSet)
 	protected("POST /api/alerts/unmute", s.muteClear)
+	protected("GET /api/actions", s.actionsList)
+	protected("GET /api/actions/runs/{id}", s.actionRun)
+	protected("POST /api/actions/{host}/{id}/run", s.actionStart)
 	protected("GET /api/settings", s.settingsGet)
 	protected("PUT /api/settings/telegram", s.telegramPut)
 	protected("POST /api/settings/telegram/test", s.telegramTest)

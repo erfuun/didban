@@ -76,6 +76,11 @@ type Agent struct {
 	// Journal serves the logs of the configured service units. It needs Units,
 	// runs journalctl, and an agent built with the nojournal tag refuses to start with it.
 	Journal bool `json:"journal"`
+	// Actions serves the compiled-in named actions (restart a service, run a
+	// maintenance command). It is the only setting that lets the hub change
+	// anything on the host. It needs docker, and an agent built with the
+	// noexec tag refuses to start with it.
+	Actions bool `json:"actions"`
 	// Postgres, when set, makes the agent report PostgreSQL statistics.
 	Postgres *Postgres `json:"postgres"`
 	TLS      ServerPKI `json:"tls"`
@@ -134,6 +139,9 @@ func LoadAgent(path string) (Agent, error) {
 	}
 	if a.Checks.Exec && !a.Docker {
 		return Agent{}, fmt.Errorf("agent config %s: checks.exec needs docker to be true", path)
+	}
+	if a.Actions && !a.Docker {
+		return Agent{}, fmt.Errorf("agent config %s: actions needs docker to be true", path)
 	}
 	if r := a.Checks.RabbitMQ; r != nil {
 		if err := requireAll(

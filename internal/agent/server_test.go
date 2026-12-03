@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"didban/internal/agent/actions"
 	"didban/internal/agentapi"
 )
 
@@ -507,5 +508,97 @@ func TestJournalNeverRunsForUnlistedUnits(t *testing.T) {
 	h = NewServerWith(Options{Name: "x", Host: fakeHost{}, Docker: &fakeDocker{}})
 	if rec := get(t, h, http.MethodGet, "/v1/logs?stream=unit:pg.service"+since); rec.Code != http.StatusNotFound {
 		t.Errorf("no journal = %d", rec.Code)
+	}
+}
+
+type fakeActions struct {
+	list  []agentapi.Action
+	runs  map[string]agentapi.ActionRun
+	err   error
+	asked []string
+}
+
+func (f *fakeActions) List() []agentapi.Action { return f.list }
+
+func (f *fakeActions) Start(id string) (agentapi.ActionRun, error) {
+	f.asked = append(f.asked, id)
+	if f.err != nil {
+		return agentapi.ActionRun{}, f.err
+	}
+	return agentapi.ActionRun{Run: "r1", Action: id, State: agentapi.RunRunning}, nil
+}
+
+func (f *fakeActions) Get(run string) (agentapi.ActionRun, error) {
+	if r, ok := f.runs[run]; ok {
+		return r, nil
+	}
+	return agentapi.ActionRun{}, actions.ErrNoRun
+}
+
+func TestActionsRoutesExistOnlyWhenEnabled(t *testing.T) {
+	h := NewServerWith(Options{Name: "web1", Host: fakeHost{}})
+	for _, tc := range [][2]string{{http.MethodGet, "/v1/actions"}, {http.MethodPost, "/v1/actions/run/restart-web"}, {http.MethodGet, "/v1/actions/runs/r1"}} {
+		if rec := get(t, h, tc[0], tc[1]); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s %s without actions: %d", tc[0], tc[1], rec.Code)
+		}
+	}
+	if rec := get(t, h, http.MethodPost, "/v1/actions/run/restart-web"); rec.Code == http.StatusAccepted {
+		t.Error("an agent without actions started something")
+	}
+	if info := get(t, h, http.MethodGet, "/v1/info"); strings.Contains(info.Body.String(), "actions") {
+		t.Errorf("actions advertised: %s", info.Body.String())
+	}
+}
+
+func TestActionsStartListAndFollow(t *testing.T) {
+	fa := &fakeActions{
+		list: []agentapi.Action{{ID: "restart-web", Label: "Restart web", Project: "p", Service: "web", Kind: agentapi.ActionRestart, Confirm: "Restart p/web."}},
+		runs: map[string]agentapi.ActionRun{"r1": {Run: "r1", Action: "restart-web", State: agentapi.RunOK, Output: "done"}},
+	}
+	h := NewServerWith(Options{Name: "web1", Host: fakeHost{}, Actions: fa})
+	if info := get(t, h, http.MethodGet, "/v1/info"); !strings.Contains(info.Body.String(), `"actions"`) {
+		t.Errorf("info = %s", info.Body.String())
+	}
+	var list []agentapi.Action
+	if err := json.Unmarshal(get(t, h, http.MethodGet, "/v1/actions").Body.Bytes(), &list); err != nil || len(list) != 1 || list[0].ID != "restart-web" {
+		t.Errorf("list = %v, %v", list, err)
+	}
+	rec := get(t, h, http.MethodPost, "/v1/actions/run/restart-web")
+	var run agentapi.ActionRun
+	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &run) != nil || run.Run != "r1" || len(fa.asked) != 1 || fa.asked[0] != "restart-web" {
+		t.Errorf("start = %d %s (asked %v)", rec.Code, rec.Body.String(), fa.asked)
+	}
+	rec = get(t, h, http.MethodGet, "/v1/actions/runs/r1")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"output":"done"`) {
+		t.Errorf("run = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := get(t, h, http.MethodGet, "/v1/actions/runs/zz"); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown run = %d", rec.Code)
+	}
+}
+
+func TestActionsOnlyPOSTStartsAndErrorsMapToStatuses(t *testing.T) {
+	fa := &fakeActions{}
+	h := NewServerWith(Options{Name: "web1", Host: fakeHost{}, Actions: fa})
+	for _, m := range []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete} {
+		if rec := get(t, h, m, "/v1/actions/run/restart-web"); rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
+			t.Errorf("%s start = %d", m, rec.Code)
+		}
+	}
+	if len(fa.asked) != 0 {
+		t.Fatalf("started by a non-POST: %v", fa.asked)
+	}
+	for err, want := range map[error]int{actions.ErrUnknown: http.StatusNotFound, actions.ErrBusy: http.StatusConflict, errors.New("secret detail"): http.StatusInternalServerError} {
+		fa.err = err
+		rec := get(t, h, http.MethodPost, "/v1/actions/run/x")
+		if rec.Code != want || strings.Contains(rec.Body.String(), "secret detail") {
+			t.Errorf("%v -> %d %q", err, rec.Code, rec.Body.String())
+		}
+	}
+	// Only GET list/run and the one POST route exist: nothing else takes POST.
+	for _, p := range []string{"/v1/actions", "/v1/actions/runs/r1", "/v1/snapshot", "/v1/checks"} {
+		if rec := get(t, h, http.MethodPost, p); rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
+			t.Errorf("POST %s = %d", p, rec.Code)
+		}
 	}
 }

@@ -27,5 +27,10 @@ First release will be `v0.1.0`; move these entries under that heading when taggi
   summary. Alerts and Settings pages (Telegram target, thresholds, change
   password); the bot token and proxy credentials are write-only. New hub config
   fields `public_url`, `timezone` and `heartbeat_at`.
+- M5 named actions: a fixed list compiled into the risweb agent (restart a
+  service, rebuild the search index, sync ScholarAtlas), off unless the agent
+  config says `actions: true`. An Actions page with a confirmation that names
+  what will run, live output, run history, an audit row per run, and a Telegram
+  notice when a run ends. The `noexec` build removes it.
 - README, CI workflow, tagged-release workflow (binaries, SHA256SUMS, GHCR
   image), Dependabot configuration, PR and issue templates.

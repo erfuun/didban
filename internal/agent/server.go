@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"didban/internal/agent/actions"
 	"didban/internal/agent/journal"
 	"didban/internal/agentapi"
 	"didban/internal/config"
@@ -56,7 +57,16 @@ type PostgresSource interface {
 	Postgres() (agentapi.Postgres, bool)
 }
 
+// ActionSource runs the compiled-in named actions. A nil ActionSource means
+// the agent cannot change anything: there are no write routes at all.
+type ActionSource interface {
+	List() []agentapi.Action
+	Start(id string) (agentapi.ActionRun, error)
+	Get(run string) (agentapi.ActionRun, error)
+}
+
 type server struct {
+	actions ActionSource
 	journal JournalSource
 	pg      PostgresSource
 	units   UnitSource
@@ -94,11 +104,14 @@ type Options struct {
 	Postgres PostgresSource
 	// Journal is nil unless journald logs are enabled.
 	Journal JournalSource
+	// Actions is nil unless named actions are enabled. It is the only thing
+	// that adds a non-GET route.
+	Actions ActionSource
 }
 
 // NewServerWith returns the agent API handler for opt.
 func NewServerWith(opt Options) http.Handler {
-	s := &server{name: opt.Name, host: opt.Host, docker: opt.Docker, checks: opt.Checks, units: opt.Units, pg: opt.Postgres, journal: opt.Journal}
+	s := &server{name: opt.Name, host: opt.Host, docker: opt.Docker, checks: opt.Checks, units: opt.Units, pg: opt.Postgres, journal: opt.Journal, actions: opt.Actions}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/info", getOnly(s.info))
 	mux.HandleFunc("/v1/snapshot", getOnly(s.snapshot))
@@ -107,6 +120,11 @@ func NewServerWith(opt Options) http.Handler {
 	mux.HandleFunc("/v1/checks", getOnly(s.checkResults))
 	mux.HandleFunc("/v1/units", getOnly(s.unitStates))
 	mux.HandleFunc("/v1/postgres", getOnly(s.postgres))
+	if s.actions != nil {
+		mux.HandleFunc("/v1/actions", getOnly(s.actionList))
+		mux.HandleFunc("/v1/actions/runs/{run}", getOnly(s.actionRun))
+		mux.HandleFunc("POST /v1/actions/run/{id}", s.actionStart)
+	}
 	return mux
 }
 
@@ -151,6 +169,9 @@ func (s *server) info(w http.ResponseWriter, _ *http.Request) {
 	if s.journal != nil {
 		caps = append(caps, "journal")
 	}
+	if s.actions != nil {
+		caps = append(caps, "actions")
+	}
 	writeJSON(w, agentapi.Info{Name: s.name, Version: agentapi.Version, Capabilities: caps})
 }
 
@@ -177,6 +198,40 @@ func (s *server) unitStates(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, out)
+}
+
+func (s *server) actionList(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, s.actions.List())
+}
+
+func (s *server) actionStart(w http.ResponseWriter, r *http.Request) {
+	run, err := s.actions.Start(r.PathValue("id"))
+	switch {
+	case errors.Is(err, actions.ErrUnknown):
+		http.Error(w, "unknown action", http.StatusNotFound)
+	case errors.Is(err, actions.ErrBusy):
+		http.Error(w, "the action is already running", http.StatusConflict)
+	case err != nil:
+		fail(w, "start action", err)
+	default:
+		log.Printf("agent: action %s started (run %s)", run.Action, run.Run)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(run)
+	}
+}
+
+func (s *server) actionRun(w http.ResponseWriter, r *http.Request) {
+	run, err := s.actions.Get(r.PathValue("run"))
+	if errors.Is(err, actions.ErrNoRun) {
+		http.Error(w, "unknown run", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		fail(w, "read run", err)
+		return
+	}
+	writeJSON(w, run)
 }
 
 func (s *server) postgres(w http.ResponseWriter, _ *http.Request) {

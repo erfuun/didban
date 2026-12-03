@@ -261,3 +261,18 @@ func TestLoadHubAlertSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAgentActions(t *testing.T) {
+	a, err := LoadAgent(writeFile(t, agentOK))
+	if err != nil || a.Actions {
+		t.Fatalf("actions must default to off: %v, %v", a.Actions, err)
+	}
+	on := strings.Replace(agentOK, `"docker": true,`, `"docker": true, "actions": true,`, 1)
+	if a, err = LoadAgent(writeFile(t, on)); err != nil || !a.Actions {
+		t.Fatalf("actions on: %v, %v", a.Actions, err)
+	}
+	noDocker := strings.Replace(on, `"docker": true`, `"docker": false`, 1)
+	if _, err := LoadAgent(writeFile(t, noDocker)); err == nil || !strings.Contains(err.Error(), "actions needs docker") {
+		t.Errorf("actions without docker: %v", err)
+	}
+}

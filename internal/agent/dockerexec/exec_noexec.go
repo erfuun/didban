@@ -7,6 +7,7 @@ package dockerexec
 import (
 	"context"
 	"errors"
+	"io"
 )
 
 // Available reports whether this binary can run commands in containers.
@@ -25,3 +26,11 @@ func New() (*Runner, error) { return nil, ErrUnavailable }
 func (*Runner) Run(context.Context, string, string, []string, int) (int, string, error) {
 	return 0, "", ErrUnavailable
 }
+
+// Stream always fails.
+func (*Runner) Stream(context.Context, string, string, []string, io.Writer) (int, error) {
+	return 0, ErrUnavailable
+}
+
+// Restart always fails.
+func (*Runner) Restart(context.Context, string, string) error { return ErrUnavailable }

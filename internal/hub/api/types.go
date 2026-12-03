@@ -391,3 +391,51 @@ type SettingsResult struct {
 	// LinksEnabled says messages carry links, which needs public_url in the hub config.
 	LinksEnabled bool `json:"linksEnabled"`
 }
+
+// ActionView is one named action of a host. Confirm is the text of the
+// confirmation dialog; Command is what runs inside the container, for display.
+type ActionView struct {
+	ID      string   `json:"id"`
+	Label   string   `json:"label"`
+	Project string   `json:"project"`
+	Service string   `json:"service"`
+	Kind    string   `json:"kind"` // restart or exec
+	Command string   `json:"command"`
+	Confirm string   `json:"confirm"`
+	Running bool     `json:"running"`
+	RunID   int64    `json:"runId"` // the run in progress, 0 when none
+	Last    *RunView `json:"last"`  // the most recent run in the history, if any
+}
+
+// HostActionsView is the actions of one host. Reachable is false when its
+// agent could not be asked, in which case Actions is empty.
+type HostActionsView struct {
+	Host      string       `json:"host"`
+	Reachable bool         `json:"reachable"`
+	Actions   []ActionView `json:"actions"`
+}
+
+// RunView is one execution of an action. Output is only set on the single-run
+// endpoint. State is running, ok, failed or lost.
+type RunView struct {
+	ID         int64      `json:"id"`
+	Host       string     `json:"host"`
+	Action     string     `json:"action"`
+	Label      string     `json:"label"`
+	Project    string     `json:"project"`
+	Service    string     `json:"service"`
+	Kind       string     `json:"kind"`
+	Actor      string     `json:"actor"`
+	State      string     `json:"state"`
+	ExitCode   int        `json:"exitCode"`
+	Error      string     `json:"error"`
+	Output     string     `json:"output"`
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+}
+
+// ActionsResult is GET /api/actions: the actions per host and the recent runs.
+type ActionsResult struct {
+	Hosts []HostActionsView `json:"hosts"`
+	Runs  []RunView         `json:"runs"`
+}

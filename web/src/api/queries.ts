@@ -8,6 +8,7 @@ import {
 } from "../logsSearch";
 import type { HostRange } from "../routeSearch";
 import type {
+  ActionsResult,
   AlertsResult,
   AppDetail,
   DatabaseResult,
@@ -20,6 +21,7 @@ import type {
   LogsResult,
   MuteDuration,
   Overview,
+  RunView,
   ServiceDetail,
   SettingsResult,
   TelegramTest,
@@ -179,3 +181,32 @@ export const saveThresholds = (body: Thresholds) =>
 
 export const changePassword = (current: string, next: string) =>
   api.post("/api/settings/password", { current, new: next });
+
+/** Polls quickly while something runs, so output and state keep up. */
+export const ACTIONS_POLL_MS = 15_000;
+export const ACTIONS_RUNNING_POLL_MS = 2_000;
+
+export const actionsQuery = queryOptions({
+  queryKey: ["actions"],
+  queryFn: () => api.get<ActionsResult>("/api/actions"),
+  refetchInterval: (q) =>
+    q.state.data?.hosts.some((h) => h.actions.some((a) => a.running))
+      ? ACTIONS_RUNNING_POLL_MS
+      : ACTIONS_POLL_MS,
+});
+
+export const RUN_POLL_MS = 1_000;
+
+export const runQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["actions", "run", id],
+    queryFn: () => api.get<RunView>(`/api/actions/runs/${id}`),
+    refetchInterval: (q) =>
+      q.state.data && q.state.data.state !== "running" ? false : RUN_POLL_MS,
+  });
+
+export const startAction = (host: string, id: string) =>
+  api.send<RunView>(
+    "POST",
+    `/api/actions/${encodeURIComponent(host)}/${encodeURIComponent(id)}/run`,
+  );

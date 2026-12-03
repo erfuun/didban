@@ -56,6 +56,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 ## Status
 
 M1 (agent, hub, logs, errors), M2 (risweb checks), M3 (the `risdb` agent,
-PostgreSQL, backups and journald logs) and M4 (Telegram alerts) are done. Named
-actions (M5) are not built yet; known gaps are listed in
+PostgreSQL, backups and journald logs), M4 (Telegram alerts) and M5 (named
+actions) are done; known gaps are listed in
 [docs/development.md](docs/development.md).

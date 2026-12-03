@@ -138,6 +138,43 @@ func (c *Client) Postgres(ctx context.Context) (Postgres, error) {
 	return v, err
 }
 
+// Actions fetches GET /v1/actions: the agent's compiled-in action list. An
+// agent without actions answers 404, which comes back as *Error.
+func (c *Client) Actions(ctx context.Context) ([]Action, error) {
+	var v []Action
+	err := c.getJSON(ctx, "/v1/actions", &v)
+	return v, err
+}
+
+// ActionRun fetches GET /v1/actions/runs/{run}.
+func (c *Client) ActionRun(ctx context.Context, run string) (ActionRun, error) {
+	var v ActionRun
+	err := c.getJSON(ctx, "/v1/actions/runs/"+url.PathEscape(run), &v)
+	return v, err
+}
+
+// StartAction asks the agent to run one of its actions: POST /v1/actions/run/{id}.
+// The id is the only thing sent; the agent decides what runs. 404 means an
+// unknown action and 409 one that is already running; both are *Error.
+func (c *Client) StartAction(ctx context.Context, id string) (ActionRun, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v1/actions/run/"+url.PathEscape(id), nil)
+	if err != nil {
+		return ActionRun{}, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return ActionRun{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return ActionRun{}, &Error{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
+	}
+	var v ActionRun
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&v)
+	return v, err
+}
+
 // ErrLineTooLong is returned by Next for a line longer than the client
 // accepts. The line has been skipped; Next may be called again.
 var ErrLineTooLong = errors.New("log line too long; skipped")
