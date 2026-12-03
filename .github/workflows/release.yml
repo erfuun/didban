@@ -136,7 +136,7 @@ jobs:
             $0 ~ "^## \\[" v "\\]" {on=1; next}
             on && /^## \[/ {exit}
             on {print}' CHANGELOG.md > NOTES.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           body_path: NOTES.md
           prerelease: ${{ needs.gate.outputs.prerelease == 'true' }}
