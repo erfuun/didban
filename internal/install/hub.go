@@ -206,11 +206,7 @@ func (s *Sys) InstallHub(o HubOptions) error {
 	}
 
 	if !o.SkipPassword {
-		s.logf("\nChoose the admin password for the web UI:")
-		args := append(append([]string{}, composeArgs...), "exec", "hub", "/didban", "user", "set-password", "-data", "/data")
-		if err := s.RunTTY("docker", args...); err != nil {
-			return fmt.Errorf("setting the admin password failed: %w (run it later: sudo docker %s)", err, strings.Join(args, " "))
-		}
+		s.setAdminPassword(composeArgs)
 	}
 
 	s.logf("\nDone. Open https://%s:8443/ (the certificate is signed by %s/ca.crt).", o.HubIP, PKIDir)
@@ -220,6 +216,26 @@ func (s *Sys) InstallHub(o HubOptions) error {
 		s.logf("  ssh root@%s 'didban install agent -bundle /root/agent-%s.tar.gz'", r.IP, r.Name)
 	}
 	return nil
+}
+
+// passwordAttempts is how many times the installer asks for the admin password.
+const passwordAttempts = 3
+
+// setAdminPassword asks for the admin password, retrying when it is rejected
+// (too short, or the two entries differ). The hub is already running by now,
+// so giving up is a warning with the command to run later, not an install failure.
+func (s *Sys) setAdminPassword(composeArgs []string) {
+	args := append(append([]string{}, composeArgs...), "exec", "hub", "/didban", "user", "set-password", "-data", "/data")
+	for i := 1; i <= passwordAttempts; i++ {
+		s.logf("\nChoose the admin password for the web UI (at least 12 characters):")
+		if err := s.RunTTY("docker", args...); err == nil {
+			return
+		}
+		if i < passwordAttempts {
+			s.logf("That password was not accepted. Try again (%d of %d).", i+1, passwordAttempts)
+		}
+	}
+	s.logf("\nWARNING  the admin password is not set, so nobody can log in yet. The hub itself is installed.\n         Set it with: sudo docker %s", strings.Join(args, " "))
 }
 
 const composeHubAddr = "192.168.51.33:8443"

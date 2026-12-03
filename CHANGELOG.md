@@ -10,6 +10,7 @@ whose `## [x.y.z]` section is missing.
 ### Fixed
 
 - The firewall command printed by `didban install agent` now names the address the hub host really uses to reach the agent (from `ip route get`), not the hub's UI address, which differ on hosts with two networks.
+- `didban install hub` asks for the admin password again when it is rejected (too short, or the two entries differ), and a password still unset after three tries is a warning with the command to run later instead of a failed install.
 
 ## [0.1.2] - 2026-12-03
 
