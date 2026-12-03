@@ -27,6 +27,8 @@ type fakeDaemon struct {
 	exit       int
 	frames     [][]byte
 	hang       bool
+	restarted  []string // container ids, and the t query of each restart
+	listAll    string
 }
 
 func frame(stream byte, s string) []byte {
@@ -42,6 +44,9 @@ func (d *fakeDaemon) handler() http.Handler {
 		defer d.mu.Unlock()
 		p := r.URL.Path
 		switch {
+		case strings.HasSuffix(p, "/restart") && r.Method == http.MethodPost:
+			d.restarted = append(d.restarted, p+"?"+r.URL.RawQuery)
+			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(p, "/containers/json"):
 			d.listQuery = r.URL.RawQuery
 			_, _ = w.Write([]byte(d.containers))
@@ -143,5 +148,44 @@ func TestRunStopsWhenContextEnds(t *testing.T) {
 	_, _, err := newTestRunner(t, d).Run(ctx, "p", "s", []string{"c"}, 10)
 	if err == nil || time.Since(start) > 3*time.Second {
 		t.Errorf("err = %v after %v", err, time.Since(start))
+	}
+}
+
+func TestStreamWritesOutputAsItComes(t *testing.T) {
+	d := &fakeDaemon{containers: `[{"Id":"abc"}]`, exit: 1, frames: [][]byte{frame(1, "a\n"), frame(2, "b\n")}}
+	var sb strings.Builder
+	code, err := newTestRunner(t, d).Stream(context.Background(), "p", "s", []string{"cmd", "--flag"}, &sb)
+	if err != nil || code != 1 || sb.String() != "a\nb\n" {
+		t.Errorf("code %d, out %q, err %v", code, sb.String(), err)
+	}
+	if strings.Join(d.cmd, " ") != "cmd --flag" {
+		t.Errorf("cmd = %v", d.cmd)
+	}
+}
+
+func TestRestartTargetsTheServiceContainerInAnyState(t *testing.T) {
+	d := &fakeDaemon{containers: `[{"Id":"abc123"}]`}
+	r := newTestRunner(t, d)
+	if err := r.Restart(context.Background(), "afraz-prod", "web"); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.restarted) != 1 || !strings.Contains(d.restarted[0], "/containers/abc123/restart") || !strings.Contains(d.restarted[0], "t=30") {
+		t.Errorf("restarted = %v", d.restarted)
+	}
+	for _, want := range []string{"com.docker.compose.project%3Dafraz-prod", "com.docker.compose.service%3Dweb", "all=1"} {
+		if !strings.Contains(d.listQuery, want) {
+			t.Errorf("list query %q lacks %q", d.listQuery, want)
+		}
+	}
+	if strings.Contains(d.listQuery, "running") {
+		t.Errorf("restart must find stopped containers too: %q", d.listQuery)
+	}
+}
+
+func TestRestartWithoutContainer(t *testing.T) {
+	d := &fakeDaemon{containers: `[]`}
+	err := newTestRunner(t, d).Restart(context.Background(), "p", "s")
+	if err == nil || !strings.Contains(err.Error(), "no container for p/s") || len(d.restarted) != 0 {
+		t.Errorf("err = %v, restarted %v", err, d.restarted)
 	}
 }

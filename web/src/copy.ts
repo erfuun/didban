@@ -176,6 +176,48 @@ export const copy = {
     backupUnknown: "No run since boot",
     hostStale: "This host is not reporting.",
   },
+  actions: {
+    title: "Actions",
+    hint: "Fixed maintenance actions. Each one asks you to confirm and is recorded.",
+    none: 'No host offers actions. Turn on "actions" in an agent\'s config to add them.',
+    hostDown: (host: string) =>
+      `${host} cannot be reached right now, so its actions are not shown.`,
+    run: "Run…",
+    running: "Running…",
+    viewRun: "View run",
+    neverRun: "Never run",
+    lastRun: (state: string, ago: string) => `${state} ${ago}`,
+    runsOn: (target: string) => target,
+    confirmTitle: (label: string) => `${label}?`,
+    confirmHost: (host: string) => `This runs on ${host}.`,
+    confirmRecorded:
+      "The run is recorded with your name and a message goes to Telegram.",
+    cancel: "Cancel",
+    confirmRun: "Run it",
+    starting: "Starting…",
+    history: "Recent runs",
+    noHistory: "Nothing has been run yet.",
+    columns: {
+      started: "Started",
+      action: "Action",
+      target: "Target",
+      by: "By",
+      result: "Result",
+      took: "Took",
+    },
+    state: { running: "Running", ok: "Done", failed: "Failed", lost: "Lost" },
+    runTitle: (label: string) => label,
+    startedBy: (by: string, when: string) => `Started by ${by}, ${when}`,
+    tookText: (d: string) => `took ${d}`,
+    exitCode: (n: number) => `exit code ${n}`,
+    lostNote:
+      "The hub lost contact with the agent while this ran, so the result is unknown. Check the service.",
+    noOutput: "No output.",
+    output: "Output",
+    outputWaiting: "Waiting for output…",
+    back: "All actions",
+    unknownRun: "That run does not exist.",
+  },
   alerts: {
     title: "Alerts",
     deliveryUnset:
@@ -221,11 +263,13 @@ export const copy = {
       "Alerts and the daily summary go to one chat. The bot token is stored on the hub and never shown again.",
     enabled: "Send alerts to Telegram",
     apiBase: "API base",
-    apiBaseHint: "https://api.telegram.org, or the base of a compatible service.",
+    apiBaseHint:
+      "https://api.telegram.org, or the base of a compatible service.",
     proxy: "Proxy",
     proxyHint:
       "Optional: http://, https:// or socks5://. Use it when this server cannot reach Telegram directly.",
-    proxySaved: "A proxy with credentials is saved. Leave this empty to keep it.",
+    proxySaved:
+      "A proxy with credentials is saved. Leave this empty to keep it.",
     proxyClear: "Remove the proxy",
     token: "Bot token",
     tokenSaved: "A token is saved. Leave this empty to keep it.",
@@ -245,7 +289,8 @@ export const copy = {
     noLinks:
       "Messages carry no links because public_url is not set in the hub config.",
     thresholds: "Alert thresholds",
-    thresholdsHint: "When each rule fires. The defaults are the recommended values.",
+    thresholdsHint:
+      "When each rule fires. The defaults are the recommended values.",
     resetDefaults: "Reset to defaults",
     ignore: "Services the service-down rule skips",
     ignoreHint:
@@ -507,6 +552,7 @@ export const copy = {
     errors: "Errors",
     hosts: "Hosts",
     alerts: "Alerts",
+    actions: "Actions",
     settings: "Settings",
     manage: "Manage",
   },
@@ -559,6 +605,9 @@ export const copy = {
     invalidQuery: "That search isn't valid.",
     invalidQueryWithReason: (reason: string) =>
       `That search isn't valid: ${reason}.`,
+    busy: "That action is already running.",
+    agentUnavailable:
+      "The host's agent could not be reached, so nothing was started.",
     unauthenticated: "Your session has ended. Please sign in again.",
     csrf: "Your session changed. Reload the page and try again.",
     notFound: "That item could not be found.",
@@ -594,6 +643,10 @@ export function describeError(e: unknown): string {
       return m.csrf;
     case "not_found":
       return m.notFound;
+    case "busy":
+      return m.busy;
+    case "agent_unavailable":
+      return m.agentUnavailable;
     case "method_not_allowed":
       return m.methodNotAllowed;
     case "invalid":

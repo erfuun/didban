@@ -73,6 +73,16 @@ type PostgresAPI interface {
 	Postgres(ctx context.Context) (agentapi.Postgres, error)
 }
 
+func (a clientAPI) Actions(ctx context.Context) ([]agentapi.Action, error) { return a.c.Actions(ctx) }
+
+func (a clientAPI) StartAction(ctx context.Context, id string) (agentapi.ActionRun, error) {
+	return a.c.StartAction(ctx, id)
+}
+
+func (a clientAPI) ActionRun(ctx context.Context, run string) (agentapi.ActionRun, error) {
+	return a.c.ActionRun(ctx, run)
+}
+
 func (a clientAPI) Units(ctx context.Context) ([]agentapi.Unit, error) { return a.c.Units(ctx) }
 
 func (a clientAPI) Postgres(ctx context.Context) (agentapi.Postgres, error) {

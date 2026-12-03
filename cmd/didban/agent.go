@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"didban/internal/agent"
+	"didban/internal/agent/actions"
 	"didban/internal/agent/checks"
 	"didban/internal/agent/docker"
 	"didban/internal/agent/dockerexec"
@@ -101,6 +102,16 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		go runner.Run(ctx)
 	}
 
+	var actionSrc agent.ActionSource // stays a nil interface unless actions are enabled
+	if cfg.Actions {
+		// Fails at startup, not at the first run, in a noexec build.
+		ex, err := dockerexec.New()
+		if err != nil {
+			return fmt.Errorf("actions: %w", err)
+		}
+		actionSrc = actions.New(ctx, actions.Catalog(), ex, nil)
+	}
+
 	var unitSrc agent.UnitSource // stays a nil interface when no units are configured
 	if len(cfg.Units) > 0 {
 		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units}
@@ -131,7 +142,7 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 	}
 	srv := &http.Server{
 		Handler: agent.NewServerWith(agent.Options{
-			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc, Postgres: pgSrc, Journal: journalSrc,
+			Name: cfg.Name, Host: hostR, Docker: dockerSrc, Checks: checkSrc, Units: unitSrc, Postgres: pgSrc, Journal: journalSrc, Actions: actionSrc,
 		}),
 		TLSConfig: tlsCfg,
 		// No WriteTimeout: log follows are long-lived.

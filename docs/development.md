@@ -71,7 +71,8 @@ two Django exec checks), shown on the Overview, App, Service and Host
 screens. M3 adds the `risdb` agent (units, PostgreSQL, journald logs), the
 PostgreSQL and backup checks and the Database page. M4 adds Telegram alerts
 (the rules of spec §10, mutes, history, the daily summary) and the Settings
-page. These parts of the design spec
+page. M5 adds the named actions (restart, search reindex, ScholarAtlas sync)
+with the Actions page, an audit row per run and a Telegram notice. These parts of the design spec
 (`docs/superpowers/specs/2026-11-27-didban-design.md`) are not in M1, or
 behave differently from what the spec suggests:
 
@@ -103,6 +104,13 @@ behave differently from what the spec suggests:
   formats, not captured from production. After the first deploy, check them
   against real Afraz, Gunicorn, Celery and nginx logs, and update the fixtures
   where they differ.
+- **Actions (§7.5).** Force-recreating a service is not an action: it needs
+  the Compose files, which Didban never reads. Only the ISI variant of the
+  ScholarAtlas sync is in the list; add the others in
+  `internal/agent/actions/catalog.go`. The output of a run is cut at 64 KB, and
+  a command that outlives its 30 minute limit is abandoned, not killed (Docker
+  cannot signal an exec). The agent forgets finished runs after its own restart,
+  so a run that was going then ends as Lost.
 - **Check intervals (§9.9).** Settings edits the alert thresholds, the
   Telegram target and the password, but not how often each check runs. The
   intervals are compiled into the agent, because the agent schedules its own

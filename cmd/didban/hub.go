@@ -20,6 +20,7 @@ import (
 	"didban/internal/agentapi"
 	"didban/internal/config"
 	"didban/internal/errgroup"
+	"didban/internal/hub/actions"
 	"didban/internal/hub/api"
 	"didban/internal/hub/collect"
 	"didban/internal/hub/live"
@@ -120,7 +121,15 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 		Opt: errgroup.Options{AppRoots: cfg.AppRoots, GroupAccess500: cfg.GroupAccess500},
 	}
 
+	actionSvc := &actions.Service{Agents: map[string]actions.Agent{}, Store: st, BaseURL: cfg.PublicURL, Log: log}
+	for _, a := range agents {
+		if aa, ok := a.API.(actions.Agent); ok {
+			actionSvc.Agents[a.Name] = aa
+		}
+	}
+
 	alerts := newAlerting(cfg, st, state, log)
+	actionSvc.Notify = alerts.settings
 	sink.OnError = alerts.onError
 	if cfg.PublicURL == "" {
 		log.Warn("public_url is not set: alert messages will carry no links")
@@ -130,6 +139,11 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 	defer stopCollect()
 	pushCtx, stopPush := context.WithCancel(context.Background())
 	defer stopPush()
+
+	// Runs that were still going when the hub last stopped are followed again.
+	if err := actionSvc.Resume(collectCtx); err != nil {
+		return err
+	}
 
 	var collectors sync.WaitGroup
 	poller := &collect.Poller{Agents: agents, Store: st, State: state, Interval: pollInterval, Log: log}
@@ -159,7 +173,7 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 		Handler: api.New(api.Config{
 			Store: st, Hosts: state, Logs: querier, Live: fanout,
 			Auth: api.NewAuthManager(st, time.Now), Apps: cfg.Apps,
-			Alerts: alerts.engine, Settings: alerts.settings, PublicURL: cfg.PublicURL,
+			Alerts: alerts.engine, Settings: alerts.settings, Actions: actionSvc, PublicURL: cfg.PublicURL,
 			UI: ui, Now: time.Now, Log: log,
 		}),
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{webCert}},
@@ -191,6 +205,7 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 
 	stopCollect()
 	collectors.Wait()
+	actionSvc.Wait()
 	stopPush()
 	<-pushDone
 	<-reportDone

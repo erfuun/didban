@@ -3,6 +3,7 @@
   "listen": "unix:/run/didban/agent.sock",
   "proc_root": "/proc",
   "docker": true,
+  "actions": false,
   "checks": {
     "http": true,
     "systemd": true,

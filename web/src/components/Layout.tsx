@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  Outlet,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   Badge,
   IconButton,
@@ -12,6 +17,7 @@ import {
 import {
   IconBell,
   IconBug,
+  IconPlayerPlay,
   IconDatabase,
   IconLayoutDashboard,
   IconLogout,
@@ -24,7 +30,12 @@ import {
 import { useEffect, useState } from "react";
 import { useNow } from "../hooks";
 import { api, clearMe, getMe } from "../api/client";
-import { alertsQuery, databaseQuery, overviewQuery } from "../api/queries";
+import {
+  actionsQuery,
+  alertsQuery,
+  databaseQuery,
+  overviewQuery,
+} from "../api/queries";
 import { attentionCount } from "../alerts";
 import { copy } from "../copy";
 import { Logo } from "./Logo";
@@ -165,6 +176,7 @@ export function Layout() {
   const databases = useQuery(databaseQuery);
   const hasDatabase = (databases.data?.hosts.length ?? 0) > 0;
   const alerts = useQuery(alertsQuery);
+  const actions = useQuery(actionsQuery);
   const firingCount = attentionCount(alerts.data?.firing ?? []);
   const onOverview = path === "/" || path.startsWith("/apps");
   return (
@@ -218,6 +230,15 @@ export function Layout() {
             badge={firingCount > 0 ? String(firingCount) : undefined}
             onClick={() => void navigate({ to: "/alerts" })}
           />
+          {(actions.data?.hosts.length ?? 0) > 0 && (
+            <SidebarItem
+              icon={IconPlayerPlay}
+              collapsed={collapsed}
+              label={copy.nav.actions}
+              active={path.startsWith("/actions")}
+              onClick={() => void navigate({ to: "/actions" })}
+            />
+          )}
           <SidebarItem
             icon={IconBug}
             collapsed={collapsed}
