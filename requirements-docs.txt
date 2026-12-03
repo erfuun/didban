@@ -1,2 +1,2 @@
 # Documentation toolchain, used by `mkdocs build` locally and in CI.
-mkdocs-material>=9.6,<10
+mkdocs-material>=9.8.2,<10
