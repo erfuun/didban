@@ -10,6 +10,13 @@ Grafana/Prometheus stack instead of replacing it.
 - **Errors**: log errors and tracebacks grouped by cause.
 - **Logs**: searchable Docker container logs, live or past (stored in Loki).
 - **Hosts**: CPU, load, memory and disk per host and per container.
+- **Databases**: PostgreSQL statistics, systemd unit states and backup checks
+  from the `risdb` agent, with journald logs of service units.
+- **Alerts**: twelve rules with editable thresholds, sent to Telegram once on
+  firing and once on recovery, with mutes, history and a daily summary.
+- **Actions**: a fixed list of named actions (restart a service, rebuild the
+  search index) run from the UI with a confirmation. Off unless the agent
+  config enables them.
 
 ## Architecture
 
@@ -38,9 +45,10 @@ in [docs/development.md](docs/development.md).
 ## Install
 
 Production install on the host is in
-[docs/operations/install.md](docs/operations/install.md). Each tagged release
-publishes `didban_<version>_linux_{amd64,arm64}.tar.gz` with `SHA256SUMS`, and
-the image `ghcr.io/erfuun/didban:<version>`.
+[docs/operations/install.md](docs/operations/install.md). The latest release is
+[v0.1.0](https://github.com/erfuun/didban/releases/tag/v0.1.0). Each tagged
+release publishes `didban_<version>_linux_{amd64,arm64}.tar.gz` with
+`SHA256SUMS`, and the image `ghcr.io/erfuun/didban:<version>`.
 
 ## Development
 
@@ -52,6 +60,13 @@ cd web && bun install --frozen-lockfile && bun test && bun run typecheck && bun 
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## Landing page
+
+The static landing page lives in [`site/`](site/) (plain HTML and CSS, no build
+step). `.github/workflows/pages.yml` publishes it to GitHub Pages when `site/`
+changes on `main`; the one-time setup is Settings, Pages, Source: GitHub
+Actions. Preview it locally with `python3 -m http.server -d site`.
 
 ## Status
 

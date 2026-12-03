@@ -35,7 +35,7 @@
         <h1>Know what broke, and why.</h1>
         <p class="lead">Monitoring for a handful of servers, with no query language.</p>
         <div class="actions">
-          <a class="btn btn--primary" href="https://github.com/erfuun/didban">View on GitHub</a>
+          <a class="btn btn--primary" href="https://github.com/erfuun/didban/releases/tag/v0.1.0">Download v0.1.0</a>
           <a class="btn" href="https://github.com/erfuun/didban/blob/main/docs/operations/install.md">Install guide</a>
         </div>
       </div>
@@ -69,8 +69,8 @@
     <div class="container stack">
       <div class="stack__pin">
         <h2>One screen per question.</h2>
-        <p class="lead">Overview, errors, logs and hosts.</p>
-        <div class="actions"><a class="btn btn--primary" href="https://github.com/erfuun/didban">Get Didban</a></div>
+        <p class="lead">Status, errors, logs, hosts and alerts.</p>
+        <div class="actions"><a class="btn btn--primary" href="https://github.com/erfuun/didban/releases/tag/v0.1.0">Get Didban</a></div>
       </div>
       <div class="stack__run">
         <article class="moment">
@@ -113,6 +113,13 @@ KeyError: 'org_unit'</pre>
           <h3>Hosts, with history</h3>
           <p>CPU, memory, disk and load per host and per container, for an hour or thirty days.</p>
         </article>
+        <article class="moment">
+          <div class="shot" data-slot="alerts" data-kind="product" data-alt="The Alerts page: a list of rules, each active, with mute buttons.">
+            <img src="./images/alerts.png" alt="The Alerts page: a list of rules, each active, with mute buttons." width="2280" height="1424" loading="lazy">
+          </div>
+          <h3>A Telegram message when it breaks</h3>
+          <p>Twelve rules with editable thresholds. One message on firing, one on recovery, and mutes.</p>
+        </article>
       </div>
     </div>
   </section>
@@ -121,14 +128,15 @@ KeyError: 'org_unit'</pre>
     <div class="container">
       <div class="head">
         <h2>What it needs.</h2>
-        <p class="lead">It runs beside Grafana and Prometheus. It never replaces them.</p>
+        <p class="lead">It runs beside Grafana and Prometheus.</p>
       </div>
       <table class="table">
         <tbody>
-          <tr><th scope="row">Agent</th><td class="measured">systemd, Linux amd64 and arm64</td><td>One per host. Reads Docker and /proc, runs your checks.</td></tr>
+          <tr><th scope="row">Agent</th><td class="measured">systemd, Linux amd64 and arm64</td><td>One per host. Reads Docker and /proc.</td></tr>
           <tr><th scope="row">Hub</th><td class="measured">one container</td><td>Polls agents over mutual TLS and serves the UI.</td></tr>
-          <tr><th scope="row">Logs</th><td class="measured">Loki</td><td>No published port. Only the hub talks to it.</td></tr>
-          <tr><th scope="row">Alerts</th><td class="measured">Telegram, planned</td><td>Not built yet.</td></tr>
+          <tr><th scope="row">Logs</th><td class="measured">Loki</td><td>No published port.</td></tr>
+          <tr><th scope="row">Alerts</th><td class="measured">Telegram bot, optional</td><td>Without it, alerts show in the UI.</td></tr>
+          <tr><th scope="row">Actions</th><td class="measured">off by default</td><td>Restart a service from the UI. Each run is confirmed.</td></tr>
         </tbody>
       </table>
     </div>
@@ -144,7 +152,7 @@ KeyError: 'org_unit'</pre>
   -hub-ip 127.0.0.1 -agent agent
 docker compose -f deploy/dev/compose.yml \
   up -d --build</pre>
-        <div class="actions"><a class="btn btn--primary" href="https://github.com/erfuun/didban">View on GitHub</a></div>
+        <div class="actions"><a class="btn btn--primary" href="https://github.com/erfuun/didban/releases/tag/v0.1.0">Download v0.1.0</a><a class="btn" href="https://github.com/erfuun/didban">View on GitHub</a></div>
       </div>
       <div class="shot" data-slot="close" data-kind="product" data-alt="Host page showing the CPU and load charts.">
         <img src="./images/host.png" alt="Host page showing the CPU and load charts." width="2880" height="1800" loading="lazy">

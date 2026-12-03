@@ -7,6 +7,10 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
+### Added
+- Static landing page in `site/`, published to GitHub Pages by
+  `.github/workflows/pages.yml`.
+
 ## [0.1.0] - 2026-12-03
 
 First release. Nothing has run on the production hosts yet: deploy with
