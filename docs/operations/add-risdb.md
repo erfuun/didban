@@ -2,6 +2,14 @@
 
 Adds the PostgreSQL host `risdb`: its own agent, the **Database** page, and the postgres and backup logs. Do this after [installing on risweb](install.md).
 
+## Quick path
+
+If you installed risweb with `--db risdb=IP`, `/etc/didban/bundles/agent-risdb.tar.gz`
+already exists. Copy it to risdb and run
+`curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sudo sh -s -- agent --bundle agent-risdb.tar.gz`
+(see [Install](install.md#quick-install-one-command)). It does steps 2 to 4
+below, and prints the firewall command of step 5. Otherwise follow the manual steps.
+
 ## Steps
 
 `risdb` runs PostgreSQL and the backup timers, with no Docker. Its agent is a

@@ -23,6 +23,7 @@ type command func(args []string, stdout, stderr io.Writer) int
 var commands = map[string]command{
 	"agent":   cmdAgent,
 	"hub":     cmdHub,
+	"install": cmdInstall,
 	"keys":    cmdKeys,
 	"user":    cmdUser,
 	"version": cmdVersion,

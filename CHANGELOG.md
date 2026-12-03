@@ -8,6 +8,8 @@ whose `## [x.y.z]` section is missing.
 ## [Unreleased]
 
 ### Added
+
+- One-command install: `install.sh` downloads and verifies a release, and `didban install hub` / `didban install agent` set up the service user, certificates, agent, hub, Loki and the remote-agent bundles. The manual steps remain in `docs/operations/install.md`.
 - Performance page (`/performance`, `GET /api/performance`): p50, p90, p95 and
   p99 response times and availability for every agent check, with a percentile
   chart per check, and p50, p95 and p99 of CPU, memory and load for every host,
