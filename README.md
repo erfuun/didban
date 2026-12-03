@@ -11,6 +11,12 @@ Grafana/Prometheus stack instead of replacing it.
 - **Logs**: searchable Docker container logs, live or past (stored in Loki).
 - **Hosts**: CPU, load, memory and disk per host and per container.
 
+## Documentation
+
+Full documentation (user guide, operations, reference) is published at
+<https://erfuun.github.io/didban/docs/> and lives in [`docs/`](docs/). Build it
+locally with `pip install -r requirements-docs.txt && mkdocs serve`.
+
 ## Architecture
 
 One Go binary with two modes, plus Loki:

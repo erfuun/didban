@@ -7,6 +7,17 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
+### Added
+- Documentation site built with MkDocs (Material theme): getting started, a
+  user guide for every UI page, operations, reference (config, CLI, HTTP API,
+  security, build tags) and project pages. It is published at `/docs/` next to
+  the landing page by the Pages workflow, and CI runs `mkdocs build --strict`.
+
+### Changed
+- `docs/operations/install.md` is split into install, add-risdb, Telegram
+  alerts, checks and named actions pages, plus new upgrade and
+  troubleshooting pages.
+
 ## [0.1.0] - 2026-12-03
 
 First release. Nothing has run on the production hosts yet: deploy with

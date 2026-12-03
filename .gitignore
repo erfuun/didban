@@ -7,3 +7,5 @@
 /deploy/dev/.env
 .hallmark/
 site/.hallmark/
+/site/docs/
+/.cache/
