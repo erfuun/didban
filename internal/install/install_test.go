@@ -173,6 +173,21 @@ func TestBundleRoundTripInstallsAgent(t *testing.T) {
 	}
 }
 
+func TestBundleCarriesTheSourceIPTheAgentSees(t *testing.T) {
+	f := &fake{outputs: map[string]string{"route get 10.0.200.42": "10.0.200.42 dev eth1 src 10.0.200.41 uid 0\n    cache\n"}}
+	hubSys, _ := newSys(t, f)
+	if err := hubSys.InstallHub(hubOpts()); err != nil {
+		t.Fatal(err)
+	}
+	db, out := newSys(t, &fake{})
+	if err := db.InstallAgent(hubSys.path(BundleDir + "/agent-risdb.tar.gz")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "ufw allow from 10.0.200.41 to any port 45880") {
+		t.Errorf("firewall hint does not use the route's source address:\n%s", out)
+	}
+}
+
 func TestInstallAgentRejectsBadBundle(t *testing.T) {
 	s, _ := newSys(t, &fake{})
 	bad := filepath.Join(t.TempDir(), "x.tar.gz")

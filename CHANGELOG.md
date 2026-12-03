@@ -7,6 +7,10 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
+### Fixed
+
+- The firewall command printed by `didban install agent` now names the address the hub host really uses to reach the agent (from `ip route get`), not the hub's UI address, which differ on hosts with two networks.
+
 ## [0.1.2] - 2026-12-03
 
 ### Fixed

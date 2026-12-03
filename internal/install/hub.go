@@ -319,7 +319,7 @@ func (s *Sys) writeBundle(r RemoteAgent, hubIP net.IP) error {
 		mode int64
 	}{
 		{"agent.json", cfgJSON, 0o640},
-		{"hub-ip", []byte(hubIP.String() + "\n"), 0o644},
+		{"hub-ip", []byte(s.sourceIPFor(r.IP, hubIP).String() + "\n"), 0o644},
 	}
 	for _, n := range []struct {
 		name string
@@ -357,6 +357,25 @@ func (s *Sys) writeBundle(r RemoteAgent, hubIP net.IP) error {
 	}
 	s.logf("wrote    %s/agent-%s.tar.gz (contains a private key: keep it private, delete it after copying)", BundleDir, r.Name)
 	return nil
+}
+
+// sourceIPFor returns the address this host uses to reach ip, which is what the
+// remote firewall sees. It can differ from the hub IP when the two hosts are on
+// another network than the UI's. It falls back to fallback when it cannot tell.
+func (s *Sys) sourceIPFor(ip, fallback net.IP) net.IP {
+	out, err := s.Run("ip", "route", "get", ip.String())
+	if err != nil {
+		return fallback
+	}
+	f := strings.Fields(string(out))
+	for i, w := range f {
+		if w == "src" && i+1 < len(f) {
+			if a := net.ParseIP(f[i+1]); a != nil {
+				return a
+			}
+		}
+	}
+	return fallback
 }
 
 // readBundle unpacks a bundle into memory. Only the expected file names are accepted.
