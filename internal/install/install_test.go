@@ -126,6 +126,60 @@ func TestInstallHubIsRerunnable(t *testing.T) {
 	}
 }
 
+// ttyFails makes the password prompt fail the first n times.
+func ttyFails(f *fake, n int) func(string, ...string) error {
+	calls := 0
+	return func(name string, args ...string) error {
+		f.run(name, args...)
+		calls++
+		if calls <= n {
+			return os.ErrInvalid
+		}
+		return nil
+	}
+}
+
+func countPrompts(f *fake) int {
+	n := 0
+	for _, c := range f.cmds {
+		if strings.Contains(c, "set-password") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestAdminPasswordIsRetriedAfterAWrongEntry(t *testing.T) {
+	f := &fake{}
+	s, _ := newSys(t, f)
+	s.RunTTY = ttyFails(f, 2)
+	o := hubOpts()
+	o.SkipPassword = false
+	if err := s.InstallHub(o); err != nil {
+		t.Fatal(err)
+	}
+	if got := countPrompts(f); got != 3 {
+		t.Errorf("prompts = %d, want 3", got)
+	}
+}
+
+func TestGivingUpOnThePasswordDoesNotFailTheInstall(t *testing.T) {
+	f := &fake{}
+	s, out := newSys(t, f)
+	s.RunTTY = ttyFails(f, 99)
+	o := hubOpts()
+	o.SkipPassword = false
+	if err := s.InstallHub(o); err != nil {
+		t.Fatalf("install failed: %v", err)
+	}
+	if got := countPrompts(f); got != passwordAttempts {
+		t.Errorf("prompts = %d, want %d", got, passwordAttempts)
+	}
+	if !strings.Contains(out.String(), "Set it with: sudo docker") || !strings.Contains(out.String(), "Done. Open") {
+		t.Errorf("no retry hint or summary:\n%s", out)
+	}
+}
+
 func TestInstallHubNeedsDockerCompose(t *testing.T) {
 	s, _ := newSys(t, &fake{failOn: "compose version"})
 	err := s.InstallHub(hubOpts())
@@ -170,6 +224,21 @@ func TestBundleRoundTripInstallsAgent(t *testing.T) {
 	}
 	if fi, err := os.Stat(db.path(EtcDir + "/agent-risdb.key")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("key mode: %v %v", fi, err)
+	}
+}
+
+func TestBundleCarriesTheSourceIPTheAgentSees(t *testing.T) {
+	f := &fake{outputs: map[string]string{"route get 10.0.200.42": "10.0.200.42 dev eth1 src 10.0.200.41 uid 0\n    cache\n"}}
+	hubSys, _ := newSys(t, f)
+	if err := hubSys.InstallHub(hubOpts()); err != nil {
+		t.Fatal(err)
+	}
+	db, out := newSys(t, &fake{})
+	if err := db.InstallAgent(hubSys.path(BundleDir + "/agent-risdb.tar.gz")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "ufw allow from 10.0.200.41 to any port 45880") {
+		t.Errorf("firewall hint does not use the route's source address:\n%s", out)
 	}
 }
 

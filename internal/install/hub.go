@@ -206,11 +206,7 @@ func (s *Sys) InstallHub(o HubOptions) error {
 	}
 
 	if !o.SkipPassword {
-		s.logf("\nChoose the admin password for the web UI:")
-		args := append(append([]string{}, composeArgs...), "exec", "hub", "/didban", "user", "set-password", "-data", "/data")
-		if err := s.RunTTY("docker", args...); err != nil {
-			return fmt.Errorf("setting the admin password failed: %w (run it later: sudo docker %s)", err, strings.Join(args, " "))
-		}
+		s.setAdminPassword(composeArgs)
 	}
 
 	s.logf("\nDone. Open https://%s:8443/ (the certificate is signed by %s/ca.crt).", o.HubIP, PKIDir)
@@ -220,6 +216,26 @@ func (s *Sys) InstallHub(o HubOptions) error {
 		s.logf("  ssh root@%s 'didban install agent -bundle /root/agent-%s.tar.gz'", r.IP, r.Name)
 	}
 	return nil
+}
+
+// passwordAttempts is how many times the installer asks for the admin password.
+const passwordAttempts = 3
+
+// setAdminPassword asks for the admin password, retrying when it is rejected
+// (too short, or the two entries differ). The hub is already running by now,
+// so giving up is a warning with the command to run later, not an install failure.
+func (s *Sys) setAdminPassword(composeArgs []string) {
+	args := append(append([]string{}, composeArgs...), "exec", "hub", "/didban", "user", "set-password", "-data", "/data")
+	for i := 1; i <= passwordAttempts; i++ {
+		s.logf("\nChoose the admin password for the web UI (at least 12 characters):")
+		if err := s.RunTTY("docker", args...); err == nil {
+			return
+		}
+		if i < passwordAttempts {
+			s.logf("That password was not accepted. Try again (%d of %d).", i+1, passwordAttempts)
+		}
+	}
+	s.logf("\nWARNING  the admin password is not set, so nobody can log in yet. The hub itself is installed.\n         Set it with: sudo docker %s", strings.Join(args, " "))
 }
 
 const composeHubAddr = "192.168.51.33:8443"
@@ -319,7 +335,7 @@ func (s *Sys) writeBundle(r RemoteAgent, hubIP net.IP) error {
 		mode int64
 	}{
 		{"agent.json", cfgJSON, 0o640},
-		{"hub-ip", []byte(hubIP.String() + "\n"), 0o644},
+		{"hub-ip", []byte(s.sourceIPFor(r.IP, hubIP).String() + "\n"), 0o644},
 	}
 	for _, n := range []struct {
 		name string
@@ -357,6 +373,25 @@ func (s *Sys) writeBundle(r RemoteAgent, hubIP net.IP) error {
 	}
 	s.logf("wrote    %s/agent-%s.tar.gz (contains a private key: keep it private, delete it after copying)", BundleDir, r.Name)
 	return nil
+}
+
+// sourceIPFor returns the address this host uses to reach ip, which is what the
+// remote firewall sees. It can differ from the hub IP when the two hosts are on
+// another network than the UI's. It falls back to fallback when it cannot tell.
+func (s *Sys) sourceIPFor(ip, fallback net.IP) net.IP {
+	out, err := s.Run("ip", "route", "get", ip.String())
+	if err != nil {
+		return fallback
+	}
+	f := strings.Fields(string(out))
+	for i, w := range f {
+		if w == "src" && i+1 < len(f) {
+			if a := net.ParseIP(f[i+1]); a != nil {
+				return a
+			}
+		}
+	}
+	return fallback
 }
 
 // readBundle unpacks a bundle into memory. Only the expected file names are accepted.
