@@ -18,6 +18,12 @@ Grafana/Prometheus stack instead of replacing it.
   search index) run from the UI with a confirmation. Off unless the agent
   config enables them.
 
+## Documentation
+
+Full documentation (user guide, operations, reference) is published at
+<https://erfuun.github.io/didban/docs/> and lives in [`docs/`](docs/). Build it
+locally with `pip install -r requirements-docs.txt && mkdocs serve`.
+
 ## Architecture
 
 One Go binary with two modes, plus Loki:

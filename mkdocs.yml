@@ -1,0 +1,131 @@
+site_name: Didban docs
+site_description: Documentation for Didban, a small self-hosted monitoring app for a handful of servers.
+site_url: https://erfuun.github.io/didban/docs/
+repo_url: https://github.com/erfuun/didban
+repo_name: erfuun/didban
+edit_uri: edit/main/docs/
+
+# The landing page lives in site/ and is published at the root. The docs are
+# built into site/docs/ (gitignored) so one Pages artifact holds both.
+docs_dir: docs
+site_dir: site/docs
+
+# Internal build notes, not user documentation.
+exclude_docs: |
+  superpowers/plans/
+  requirements.txt
+
+theme:
+  name: material
+  language: en
+  font:
+    text: Host Grotesk
+    code: Atkinson Hyperlegible Mono
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to dark mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  generator: false
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/erfuun/didban
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+validation:
+  omitted_files: info
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - getting-started/index.md
+      - How Didban works: getting-started/concepts.md
+      - Quick start (dev stack): getting-started/quick-start.md
+  - User guide:
+      - user-guide/index.md
+      - Overview: user-guide/overview.md
+      - Apps and services: user-guide/apps-services.md
+      - Logs: user-guide/logs.md
+      - Errors: user-guide/errors.md
+      - Hosts: user-guide/hosts.md
+      - Database: user-guide/database.md
+      - Alerts: user-guide/alerts.md
+      - Actions: user-guide/actions.md
+      - Settings: user-guide/settings.md
+  - Operations:
+      - operations/index.md
+      - Install on risweb: operations/install.md
+      - Add risdb: operations/add-risdb.md
+      - Telegram alerts: operations/telegram.md
+      - Checks: operations/checks.md
+      - Named actions: operations/actions.md
+      - Upgrade and roll back: operations/upgrading.md
+      - Troubleshooting: operations/troubleshooting.md
+  - Reference:
+      - reference/index.md
+      - Hub configuration: reference/hub-config.md
+      - Agent configuration: reference/agent-config.md
+      - Command line: reference/cli.md
+      - HTTP API: reference/http-api.md
+      - Security model: reference/security.md
+      - Build tags: reference/build-tags.md
+  - Project:
+      - Development: development.md
+      - Contributing and releasing: contributing.md
+      - Changelog: changelog.md
+      - Design spec: superpowers/specs/2026-11-27-didban-design.md

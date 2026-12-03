@@ -1,11 +1,14 @@
 # Contributing
 
 Setup, tests and the dev stack are in [docs/development.md](docs/development.md).
+The documentation is written in `docs/` and built with MkDocs; see
+[docs/contributing.md](docs/contributing.md) for how to write and preview it.
 Before opening a PR, run the Go and web checks listed there; CI runs the same.
 
 - Keep `gofmt -l .` empty and `go vet ./...` clean.
 - Add or update tests with behaviour changes.
 - Add a line under `## [Unreleased]` in `CHANGELOG.md`.
+- Update the pages under `docs/` when you change behaviour; CI runs `mkdocs build --strict`.
 - Never commit keys, certificates or `deploy/dev/keys/`.
 
 ## Releasing
