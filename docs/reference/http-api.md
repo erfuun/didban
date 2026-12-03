@@ -53,6 +53,7 @@ Errors are JSON, `{"error": "<code>"}`, sometimes with `detail` or
 | `GET /api/apps/{project}` | one app: services, checks, errors |
 | `GET /api/apps/{project}/{service}` | one service |
 | `GET /api/hosts/{host}?range=1h\|24h\|7d\|30d` | one host with chart series |
+| `GET /api/performance?range=1h\|24h\|7d\|30d` | percentiles (p50, p90, p95, p99) of check response times, availability, and host CPU, memory and load; default `24h` |
 | `GET /api/database` | PostgreSQL statistics and backups |
 | `GET /api/logs` | past logs; see below |
 | `GET /api/logs/context` | lines around one event (`host`, `container`, `time`) |

@@ -10,6 +10,8 @@ Grafana/Prometheus stack instead of replacing it.
 - **Errors**: log errors and tracebacks grouped by cause.
 - **Logs**: searchable Docker container logs, live or past (stored in Loki).
 - **Hosts**: CPU, load, memory and disk per host and per container.
+- **Performance**: p50, p95 and p99 response times and availability of every
+  check, and how busy each host was, over 1 hour to 30 days.
 - **Databases**: PostgreSQL statistics, systemd unit states and backup checks
   from the `risdb` agent, with journald logs of service units.
 - **Alerts**: twelve rules with editable thresholds, sent to Telegram once on

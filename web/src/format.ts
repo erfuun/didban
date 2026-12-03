@@ -246,3 +246,21 @@ export function exactTime(iso: string, now: number): string | undefined {
 export function shortVersion(v: string): string {
   return v.split(" ")[0] ?? v;
 }
+
+/** Formats a latency in milliseconds: whole ms under a second, then seconds, e.g. `840 ms`, `1.2 s`. */
+export function millis(ms: number): string {
+  const v = Math.max(0, ms);
+  if (v < 1000) return `${Math.round(v)} ${copy.format.ms}`;
+  const sec = v / 1000;
+  return `${sec.toFixed(sec < 10 ? 1 : 0)} ${copy.format.seconds}`;
+}
+
+/**
+ * Formats an availability figure from 0 to 100. It is cut, not rounded: 99.996%
+ * reads 99.99%, because only a run without a single failure may read 100%.
+ */
+export function availability(pct: number): string {
+  if (pct >= 100) return `100${copy.format.percent}`;
+  const cut = Math.floor(Math.max(0, pct) * 100) / 100;
+  return `${cut.toFixed(2).replace(/\.?0+$/, "")}${copy.format.percent}`;
+}

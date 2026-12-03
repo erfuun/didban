@@ -204,6 +204,7 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 		{`DELETE FROM host_rollups WHERE ts < ?`, rollCut},
 		{`DELETE FROM container_rollups WHERE ts < ?`, rollCut},
 		{`DELETE FROM error_group_hours WHERE hour_unix < ?`, now.Add(-errorHoursKeep).Unix()},
+		{`DELETE FROM check_samples WHERE ts < ?`, now.Add(-checkKeep).UnixNano()},
 	}
 	for _, p := range prunes {
 		if _, err := tx.ExecContext(ctx, p.sql, p.cut); err != nil {

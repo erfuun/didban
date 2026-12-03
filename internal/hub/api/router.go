@@ -44,6 +44,7 @@ type Store interface {
 	SetErrorStatus(ctx context.Context, id int64, st store.GroupStatus) error
 	ErrorHourly(ctx context.Context, ids []int64, now time.Time) (map[int64][24]int, error)
 	HostSeries(ctx context.Context, host string, from, to time.Time) ([]store.HostPoint, error)
+	CheckPerformance(ctx context.Context, from, to time.Time, buckets int) ([]store.CheckPerf, error)
 	ContainerSeries(ctx context.Context, host, container string, from, to time.Time) ([]store.ContainerPoint, error)
 	Outages(ctx context.Context, host string, from, to time.Time) ([]store.Outage, error)
 	ListAlertRecords(ctx context.Context, limit int) ([]store.AlertRecord, error)
@@ -144,6 +145,7 @@ func New(c Config) http.Handler {
 	protected("GET /api/apps/{project}", s.appDetail)
 	protected("GET /api/apps/{project}/{service}", s.serviceDetail)
 	protected("GET /api/hosts/{host}", s.hostDetail)
+	protected("GET /api/performance", s.performance)
 	protected("GET /api/database", s.database)
 	protected("GET /api/logs", s.logs)
 	protected("GET /api/logs/context", s.logContext)

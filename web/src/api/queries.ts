@@ -21,6 +21,7 @@ import type {
   LogsResult,
   MuteDuration,
   Overview,
+  Performance,
   RunView,
   ServiceDetail,
   SettingsResult,
@@ -148,6 +149,15 @@ export const hostQuery = (host: string, range: HostRange) =>
         new URLSearchParams({ range }),
       ),
     refetchInterval: HOST_POLL_MS[range],
+  });
+
+/** Percentiles over a range barely move between polls, so a slow poll is plenty. */
+export const performanceQuery = (range: HostRange) =>
+  queryOptions({
+    queryKey: ["performance", range],
+    queryFn: () =>
+      api.get<Performance>("/api/performance", new URLSearchParams({ range })),
+    refetchInterval: 60_000,
   });
 
 export const alertsQuery = queryOptions({

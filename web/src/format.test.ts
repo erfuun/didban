@@ -4,9 +4,11 @@ import {
   axisValuesFor,
   bytes,
   clock,
+  availability,
   count,
   decimal,
   duration,
+  millis,
   percent,
   relative,
   timeAgo,
@@ -106,4 +108,20 @@ test("axisValuesFor words ticks to suit the range", () => {
     "2 Dec",
     "3 Dec",
   ]);
+});
+
+test("millis uses ms under a second and seconds above", () => {
+  expect(millis(0)).toBe("0 ms");
+  expect(millis(839.6)).toBe("840 ms");
+  expect(millis(1200)).toBe("1.2 s");
+  expect(millis(12_400)).toBe("12 s");
+  expect(millis(-5)).toBe("0 ms");
+});
+
+test("availability never rounds a failure up to 100%", () => {
+  expect(availability(100)).toBe("100%");
+  expect(availability(99.996)).toBe("99.99%");
+  expect(availability(99.5)).toBe("99.5%");
+  expect(availability(98)).toBe("98%");
+  expect(availability(0)).toBe("0%");
 });

@@ -8,6 +8,7 @@ import (
 	"didban/internal/hub/loki"
 	"didban/internal/hub/settings"
 	"didban/internal/hub/store"
+	"didban/internal/stats"
 )
 
 // The wire types below are mirrored in web/src/api/types.ts; their JSON names
@@ -438,4 +439,53 @@ type RunView struct {
 type ActionsResult struct {
 	Hosts []HostActionsView `json:"hosts"`
 	Runs  []RunView         `json:"runs"`
+}
+
+// LatencyPoint is the latency percentiles of the runs in one slice of the range.
+type LatencyPoint struct {
+	Time time.Time `json:"time"`
+	P50  float64   `json:"p50"`
+	P95  float64   `json:"p95"`
+	P99  float64   `json:"p99"`
+}
+
+// CheckPerfView is one check's performance over a range. Latency is in
+// milliseconds and covers only the runs that measured one (Latency.N), while
+// Runs and Failures count every run, so Availability is the share of runs that
+// did not fail, 0 to 100.
+type CheckPerfView struct {
+	ID           string         `json:"id"`
+	Label        string         `json:"label"`
+	Host         string         `json:"host"`
+	Project      string         `json:"project"`
+	Service      string         `json:"service"`
+	Runs         int            `json:"runs"`
+	Failures     int            `json:"failures"`
+	Availability float64        `json:"availability"`
+	Latency      stats.Summary  `json:"latency"`
+	Series       []LatencyPoint `json:"series"`
+}
+
+// HostPerfView is the spread of one host's resource use over a range, in
+// percent except Load1. Basis says what the percentiles are taken over: "raw"
+// for the 15 s samples, or "avg5m" for the 5-minute averages that long ranges
+// are served from, where a short spike is averaged away.
+type HostPerfView struct {
+	Host      string        `json:"host"`
+	Reachable bool          `json:"reachable"`
+	NumCPU    int           `json:"numCpu"`
+	Basis     string        `json:"basis"`
+	CPU       stats.Summary `json:"cpu"`
+	Load1     stats.Summary `json:"load1"`
+	Mem       stats.Summary `json:"mem"`
+	Disk      stats.Summary `json:"disk"`
+}
+
+// Performance is served by GET /api/performance.
+type Performance struct {
+	Range  string          `json:"range"`
+	From   time.Time       `json:"from"`
+	To     time.Time       `json:"to"`
+	Checks []CheckPerfView `json:"checks"`
+	Hosts  []HostPerfView  `json:"hosts"`
 }

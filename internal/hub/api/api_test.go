@@ -203,6 +203,7 @@ func TestAllAPIRoutesRequireAuth(t *testing.T) {
 		{"GET", "/api/apps/afraz-prod"},
 		{"GET", "/api/apps/afraz-prod/web"},
 		{"GET", "/api/hosts/risweb"},
+		{"GET", "/api/performance"},
 		{"GET", "/api/logs?host=risweb"},
 		{"GET", "/api/logs/context?host=risweb&container=c&time=2026-01-01T00:00:00Z"},
 		{"GET", "/api/live/logs?host=risweb"},

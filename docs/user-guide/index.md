@@ -10,6 +10,7 @@ A tour of every page in the Didban UI. Open the hub in a browser
 | Logs | Read and search container and unit logs, live or past | [Logs](logs.md) |
 | Errors | Triage errors grouped by cause | [Errors](errors.md) |
 | Host | Check CPU, load, memory and disk of a host | [Hosts](hosts.md) |
+| Performance | See p50, p95 and p99 response times and host load | [Performance](performance.md) |
 | Database | Look at PostgreSQL and backups | [Database](database.md) |
 | Alerts | See what is firing, mute noisy rules | [Alerts](alerts.md) |
 | Actions | Run a named maintenance action | [Actions](actions.md) |

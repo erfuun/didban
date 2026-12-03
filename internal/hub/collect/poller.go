@@ -101,6 +101,13 @@ type MetricsStore interface {
 	Rollup(ctx context.Context, now time.Time) error
 }
 
+// CheckSaver is implemented by a MetricsStore that also keeps the history of
+// check runs for the performance views. It is optional so that a store without
+// one still works.
+type CheckSaver interface {
+	SaveCheckResults(ctx context.Context, host string, fetchedAt time.Time, results []agentapi.CheckResult) error
+}
+
 // Poller polls every agent on an interval, updating State and the metrics store.
 type Poller struct {
 	Agents   []Agent
@@ -188,6 +195,14 @@ func (p *Poller) pollChecks(ctx context.Context, a Agent, at time.Time) {
 		return
 	}
 	p.State.SetChecks(a.Name, res, at)
+	if cs, ok := p.Store.(CheckSaver); ok {
+		// Like a failed snapshot save, this must not make the host look down.
+		saveCtx, cancel := context.WithTimeout(ctx, saveTimeout)
+		defer cancel()
+		if err := cs.SaveCheckResults(saveCtx, a.Name, at, res); err != nil {
+			p.logger().Error("save check results", "host", a.Name, "err", err)
+		}
+	}
 }
 
 // optionalFailed logs a failed fetch of an optional resource. A 404 means the

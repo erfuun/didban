@@ -17,6 +17,7 @@ import {
 import {
   IconBell,
   IconBug,
+  IconGauge,
   IconPlayerPlay,
   IconDatabase,
   IconLayoutDashboard,
@@ -212,6 +213,13 @@ export function Layout() {
             onClick={() =>
               void navigate({ to: "/logs", search: DEFAULT_LOGS_SEARCH })
             }
+          />
+          <SidebarItem
+            icon={IconGauge}
+            collapsed={collapsed}
+            label={copy.nav.performance}
+            active={path.startsWith("/performance")}
+            onClick={() => void navigate({ to: "/performance" })}
           />
           {hasDatabase && (
             <SidebarItem

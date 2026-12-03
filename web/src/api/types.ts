@@ -407,3 +407,57 @@ export interface ActionsResult {
   hosts: HostActionsView[];
   runs: RunView[];
 }
+
+/** Percentiles of a set of samples; every figure is 0 when `n` is 0. */
+export interface Summary {
+  n: number;
+  min: number;
+  avg: number;
+  p50: number;
+  p90: number;
+  p95: number;
+  p99: number;
+  max: number;
+}
+
+export interface LatencyPoint {
+  time: string;
+  p50: number;
+  p95: number;
+  p99: number;
+}
+
+/** Latency is in ms and covers only runs that measured one (`latency.n`); `runs` counts all. */
+export interface CheckPerf {
+  id: string;
+  label: string;
+  host: string;
+  project: string;
+  service: string;
+  runs: number;
+  failures: number;
+  /** 0 to 100. */
+  availability: number;
+  latency: Summary;
+  series: LatencyPoint[];
+}
+
+/** `basis` is "raw" for 15 s samples or "avg5m" for the 5-minute averages long ranges use. */
+export interface HostPerf {
+  host: string;
+  reachable: boolean;
+  numCpu: number;
+  basis: "raw" | "avg5m";
+  cpu: Summary;
+  load1: Summary;
+  mem: Summary;
+  disk: Summary;
+}
+
+export interface Performance {
+  range: string;
+  from: string;
+  to: string;
+  checks: CheckPerf[];
+  hosts: HostPerf[];
+}
