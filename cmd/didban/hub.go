@@ -172,7 +172,7 @@ func runHub(ctx context.Context, cfg config.Hub, ui fs.FS, log *slog.Logger) err
 	srv := &http.Server{
 		Handler: api.New(api.Config{
 			Store: st, Hosts: state, Logs: querier, Live: fanout,
-			Auth: api.NewAuthManager(st, time.Now), Apps: cfg.Apps,
+			Auth: api.NewAuthManager(st, time.Now), Tokens: st, Version: version, Apps: cfg.Apps,
 			Alerts: alerts.engine, Settings: alerts.settings, Actions: actionSvc, PublicURL: cfg.PublicURL,
 			UI: ui, Now: time.Now, Log: log,
 		}),
