@@ -94,7 +94,12 @@ type Config struct {
 	// messages carry links.
 	PublicURL string
 	Live      *live.Fanout[collect.LogEvent]
-	Auth      *auth.Manager
+	// Auth serves browser session login and middleware.
+	Auth *auth.Manager
+	// Tokens authenticates bearer tokens for the /mcp endpoint. When nil, /mcp is disabled.
+	Tokens auth.TokenStore
+	// Version is reported in the MCP server's implementation metadata.
+	Version string
 	Apps      []config.AppLabel // display order and labels of known projects
 	UI        fs.FS             // the built web UI, rooted at its index.html
 	Now       func() time.Time
@@ -166,9 +171,13 @@ func New(c Config) http.Handler {
 	protected("POST /api/settings/password", c.Auth.ChangePassword)
 
 	apiH, ui := apiDispatch(api), newStatic(c.UI)
+	var mcpH http.Handler
+	if c.Tokens != nil {
+		mcpH = auth.RequireBearer(c.Tokens, c.Now)(s.mcpHandler())
+	}
 	return auth.SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The decision uses the cleaned path so that "//api/x", "/./api/x" or
-		// "/api" can never be answered with the SPA index.
+		// The decision uses the cleaned path so that "//api/x", "/./api/x",
+		// "/api" or "//mcp" can never be answered with the SPA index.
 		clean := path.Clean("/" + r.URL.Path)
 		switch {
 		case clean == "/api" || strings.HasPrefix(clean, "/api/"):
@@ -177,6 +186,12 @@ func New(c Config) http.Handler {
 				return
 			}
 			apiH.ServeHTTP(w, r)
+		case clean == "/mcp" && mcpH != nil:
+			if clean != r.URL.Path {
+				writeError(w, http.StatusNotFound, "not_found")
+				return
+			}
+			mcpH.ServeHTTP(w, r)
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
 			ui.ServeHTTP(w, r)
 		default:

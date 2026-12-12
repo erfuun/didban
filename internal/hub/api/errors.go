@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -36,7 +37,7 @@ func (s *server) errorList(w http.ResponseWriter, r *http.Request) {
 	for _, st := range v["status"] {
 		f.Statuses = append(f.Statuses, store.GroupStatus(st))
 	}
-	errs, err := s.errorViews(r, f, s.Now())
+	errs, err := s.errorViews(r.Context(), f, s.Now())
 	if err != nil {
 		s.storeError(w, r, "list errors", err)
 		return
@@ -61,7 +62,7 @@ func (s *server) errorDetail(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, "error hourly", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ErrorDetail{Error: errorView(g, hourly[id]), Sample: s.sample(r, g)})
+	writeJSON(w, http.StatusOK, ErrorDetail{Error: errorView(g, hourly[id]), Sample: s.sample(r.Context(), g)})
 }
 
 // sample finds the group's latest occurrence in Loki: same host and
@@ -71,7 +72,7 @@ func (s *server) errorDetail(w http.ResponseWriter, r *http.Request) {
 // burst of other lines fill the limit. Only if that finds nothing does it
 // read backward over the second before. The sample only illustrates the
 // group, so a failed lookup leaves it empty rather than failing the page.
-func (s *server) sample(r *http.Request, g store.ErrorGroup) *LogEvent {
+func (s *server) sample(ctx context.Context, g store.ErrorGroup) *LogEvent {
 	if g.SampleHost == "" || g.SampleContainer == "" || g.SampleTime.IsZero() {
 		return nil
 	}
@@ -83,9 +84,9 @@ func (s *server) sample(r *http.Request, g store.ErrorGroup) *LogEvent {
 	backward := forward
 	backward.From, backward.To, backward.Forward = g.SampleTime.Add(-sampleWindow), g.SampleTime, false
 	for _, q := range []loki.LogQuery{forward, backward} {
-		results, err := s.query(r.Context(), q)
+		results, err := s.query(ctx, q)
 		if err != nil {
-			if !errors.Is(err, loki.ErrInvalidQuery) && r.Context().Err() == nil {
+			if !errors.Is(err, loki.ErrInvalidQuery) && ctx.Err() == nil {
 				s.Log.Warn("api: error sample lookup", "err", err)
 			}
 			return nil
