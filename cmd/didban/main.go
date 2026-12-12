@@ -25,6 +25,7 @@ var commands = map[string]command{
 	"hub":     cmdHub,
 	"install": cmdInstall,
 	"keys":    cmdKeys,
+	"token":   cmdToken,
 	"user":    cmdUser,
 	"version": cmdVersion,
 }

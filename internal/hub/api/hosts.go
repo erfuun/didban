@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -43,7 +44,7 @@ func (s *server) hostDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	h := hosts[i]
 	now := s.Now()
-	view, err := s.hostView(r, h, now)
+	view, err := s.hostView(r.Context(), h, now)
 	if err != nil {
 		s.internalError(w, r, "host series", err)
 		return
@@ -80,7 +81,7 @@ func topBy(svcs []ServiceView, key func(ServiceView) float64) []ServiceView {
 
 // hostView reports the last known figures, which are kept while a host is
 // unreachable so the UI can show them as stale.
-func (s *server) hostView(r *http.Request, h collect.HostState, now time.Time) (HostView, error) {
+func (s *server) hostView(ctx context.Context, h collect.HostState, now time.Time) (HostView, error) {
 	v := HostView{
 		Name: h.Name, Reachable: h.Reachable, LastSeen: h.LastSeen, LastError: h.LastError,
 		Stale: !h.Reachable || now.Sub(h.LastSeen) > staleAfter,
@@ -91,7 +92,7 @@ func (s *server) hostView(r *http.Request, h collect.HostState, now time.Time) (
 		v.MemUsedPercent = store.MemUsedPercent(hs)
 		v.DiskMaxPercent = store.DiskMaxPercent(hs.Disks)
 	}
-	points, err := s.Store.HostSeries(r.Context(), h.Name, now.Add(-sparkSpan), now)
+	points, err := s.Store.HostSeries(ctx, h.Name, now.Add(-sparkSpan), now)
 	if err != nil {
 		return HostView{}, err
 	}
