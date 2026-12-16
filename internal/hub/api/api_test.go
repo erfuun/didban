@@ -64,8 +64,8 @@ type env struct {
 }
 
 var testApps = []config.AppLabel{
-	{Project: "afraz-prod", Label: "Afraz"},
-	{Project: "scholaratlas-prod", Label: "ScholarAtlas"},
+	{Project: "myapp-prod", Label: "MyApp"},
+	{Project: "analytics-prod", Label: "Analytics"},
 }
 
 // testClock is the API and session clock; tests may move it forward.
@@ -200,13 +200,13 @@ func TestAllAPIRoutesRequireAuth(t *testing.T) {
 		{"POST", "/api/logout"},
 		{"GET", "/api/me"},
 		{"GET", "/api/overview"},
-		{"GET", "/api/apps/afraz-prod"},
-		{"GET", "/api/apps/afraz-prod/web"},
-		{"GET", "/api/hosts/risweb"},
+		{"GET", "/api/apps/myapp-prod"},
+		{"GET", "/api/apps/myapp-prod/web"},
+		{"GET", "/api/hosts/web"},
 		{"GET", "/api/performance"},
-		{"GET", "/api/logs?host=risweb"},
-		{"GET", "/api/logs/context?host=risweb&container=c&time=2026-01-01T00:00:00Z"},
-		{"GET", "/api/live/logs?host=risweb"},
+		{"GET", "/api/logs?host=web"},
+		{"GET", "/api/logs/context?host=web&container=c&time=2026-01-01T00:00:00Z"},
+		{"GET", "/api/live/logs?host=web"},
 		{"GET", "/api/errors"},
 		{"GET", "/api/errors/1"},
 		{"POST", "/api/errors/1/status"},
@@ -317,11 +317,11 @@ type overviewWire struct {
 
 func TestOverviewOrdersAppsAndDerivesStatus(t *testing.T) {
 	e := newEnv(t)
-	e.state.Set("risweb", hostSnap(
+	e.state.Set("web", hostSnap(
 		container("zeta", "app", "running", "unhealthy", ""),
-		container("scholaratlas-prod", "web", "running", "healthy", "bbbbbbb"),
-		container("afraz-prod", "worker", "exited", "", "1111111"),
-		container("afraz-prod", "web", "running", "", "aaaaaaa"),
+		container("analytics-prod", "web", "running", "healthy", "bbbbbbb"),
+		container("myapp-prod", "worker", "exited", "", "1111111"),
+		container("myapp-prod", "web", "running", "", "aaaaaaa"),
 		container("", "portainer", "running", "", ""),
 		container("alpha", "db", "running", "starting", ""),
 	), e.now.Add(-5*time.Second))
@@ -331,16 +331,16 @@ func TestOverviewOrdersAppsAndDerivesStatus(t *testing.T) {
 	for _, a := range ov.Apps {
 		got = append(got, a.Label+":"+a.Status)
 	}
-	want := "Afraz:down ScholarAtlas:ok alpha:warn zeta:warn Other:ok"
+	want := "MyApp:down Analytics:ok alpha:warn zeta:warn Other:ok"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("apps = %v, want %s", got, want)
 	}
-	afraz := ov.Apps[0]
-	if afraz.Revision != "aaaaaaa" {
-		t.Errorf("afraz revision %q, want the web service's", afraz.Revision)
+	myapp := ov.Apps[0]
+	if myapp.Revision != "aaaaaaa" {
+		t.Errorf("myapp revision %q, want the web service's", myapp.Revision)
 	}
-	if len(afraz.Services) != 2 || afraz.Services[0].Service != "web" || afraz.Services[1].Status != "down" {
-		t.Errorf("afraz services = %+v", afraz.Services)
+	if len(myapp.Services) != 2 || myapp.Services[0].Service != "web" || myapp.Services[1].Status != "down" {
+		t.Errorf("myapp services = %+v", myapp.Services)
 	}
 	if ov.Apps[4].Project != "" || ov.Apps[4].Services[0].Container != "portainer" {
 		t.Errorf("Other app = %+v", ov.Apps[4])
@@ -349,9 +349,9 @@ func TestOverviewOrdersAppsAndDerivesStatus(t *testing.T) {
 
 func TestOverviewReportsStaleHost(t *testing.T) {
 	e := newEnv(t)
-	e.state.Set("risdb", hostSnap(), e.now.Add(-46*time.Second))
-	e.state.Set("risweb", hostSnap(), e.now.Add(-30*time.Second))
-	e.state.Fail("risweb", errors.New("dial tcp: connection refused"), e.now)
+	e.state.Set("db", hostSnap(), e.now.Add(-46*time.Second))
+	e.state.Set("web", hostSnap(), e.now.Add(-30*time.Second))
+	e.state.Fail("web", errors.New("dial tcp: connection refused"), e.now)
 	e.state.Set("ristest", hostSnap(), e.now.Add(-10*time.Second))
 
 	ov := decode[overviewWire](t, e.get("/api/overview"), http.StatusOK)
@@ -360,10 +360,10 @@ func TestOverviewReportsStaleHost(t *testing.T) {
 	}
 	db, test, web := ov.Hosts[0], ov.Hosts[1], ov.Hosts[2]
 	if !db.Reachable || !db.Stale {
-		t.Errorf("risdb last seen 46s ago: %+v, want reachable and stale", db)
+		t.Errorf("db last seen 46s ago: %+v, want reachable and stale", db)
 	}
 	if web.Reachable || !web.Stale || web.CPUPercent != 42 || web.LastError == "" {
-		t.Errorf("risweb after failure: %+v, want unreachable, stale, last CPU kept", web)
+		t.Errorf("web after failure: %+v, want unreachable, stale, last CPU kept", web)
 	}
 	if !test.Reachable || test.Stale {
 		t.Errorf("ristest: %+v, want fresh", test)
@@ -376,21 +376,21 @@ func TestOverviewReportsStaleHost(t *testing.T) {
 func TestOverviewHostSparkAndTopErrors(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.state.Set("risweb", hostSnap(), e.now)
+	e.state.Set("web", hostSnap(), e.now)
 	for _, s := range []struct {
 		ago time.Duration
 		cpu float64
 	}{{50 * time.Minute, 10}, {2 * time.Minute, 20}, {1 * time.Minute, 40}} {
 		snap := hostSnap()
 		snap.Time, snap.Host.CPUPercent = e.now.Add(-s.ago), s.cpu
-		if err := e.store.SaveSnapshot(ctx, "risweb", snap); err != nil {
+		if err := e.store.SaveSnapshot(ctx, "web", snap); err != nil {
 			t.Fatal(err)
 		}
 	}
 	record := func(key string, ago time.Duration) int64 {
 		g, _, err := e.store.RecordError(ctx, store.Occurrence{
-			Key: key, Title: "KeyError " + key, Project: "afraz-prod", Service: "web",
-			Host: "risweb", Container: "afraz-prod-web-1", Time: e.now.Add(-ago),
+			Key: key, Title: "KeyError " + key, Project: "myapp-prod", Service: "web",
+			Host: "web", Container: "myapp-prod-web-1", Time: e.now.Add(-ago),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -428,18 +428,18 @@ func TestOverviewHostSparkAndTopErrors(t *testing.T) {
 func TestAppAndServiceDetail(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	web := container("afraz-prod", "web", "running", "", "aaaaaaa")
+	web := container("myapp-prod", "web", "running", "", "aaaaaaa")
 	web.StatsAt = e.now
-	snap := hostSnap(web, container("afraz-prod", "worker", "running", "", ""))
+	snap := hostSnap(web, container("myapp-prod", "worker", "running", "", ""))
 	snap.Time = e.now.Add(-time.Minute)
-	e.state.Set("risweb", snap, e.now)
-	if err := e.store.SaveSnapshot(ctx, "risweb", snap); err != nil {
+	e.state.Set("web", snap, e.now)
+	if err := e.store.SaveSnapshot(ctx, "web", snap); err != nil {
 		t.Fatal(err)
 	}
 	for _, svc := range []string{"web", "worker"} {
 		if _, _, err := e.store.RecordError(ctx, store.Occurrence{
-			Key: svc, Title: svc + " failed", Project: "afraz-prod", Service: svc,
-			Host: "risweb", Container: "afraz-prod-" + svc + "-1", Time: e.now,
+			Key: svc, Title: svc + " failed", Project: "myapp-prod", Service: svc,
+			Host: "web", Container: "myapp-prod-" + svc + "-1", Time: e.now,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -448,8 +448,8 @@ func TestAppAndServiceDetail(t *testing.T) {
 	app := decode[struct {
 		App    struct{ Label string }
 		Errors []struct{ Title string }
-	}](t, e.get("/api/apps/afraz-prod"), http.StatusOK)
-	if app.App.Label != "Afraz" || len(app.Errors) != 2 {
+	}](t, e.get("/api/apps/myapp-prod"), http.StatusOK)
+	if app.App.Label != "MyApp" || len(app.Errors) != 2 {
 		t.Errorf("app detail = %+v", app)
 	}
 
@@ -461,15 +461,15 @@ func TestAppAndServiceDetail(t *testing.T) {
 			MemBytes   uint64
 		}
 		Errors []struct{ Title string }
-	}](t, e.get("/api/apps/afraz-prod/web"), http.StatusOK)
-	if svc.Service.Container != "afraz-prod-web-1" || len(svc.Series) != 1 || svc.Series[0].MemBytes != 100 {
+	}](t, e.get("/api/apps/myapp-prod/web"), http.StatusOK)
+	if svc.Service.Container != "myapp-prod-web-1" || len(svc.Series) != 1 || svc.Series[0].MemBytes != 100 {
 		t.Errorf("service detail = %+v", svc)
 	}
 	if len(svc.Errors) != 1 || svc.Errors[0].Title != "web failed" {
 		t.Errorf("service errors = %+v", svc.Errors)
 	}
 
-	for _, p := range []string{"/api/apps/nope", "/api/apps/afraz-prod/nope"} {
+	for _, p := range []string{"/api/apps/nope", "/api/apps/myapp-prod/nope"} {
 		if got := decode[apiError](t, e.get(p), http.StatusNotFound); got.Error != "not_found" {
 			t.Errorf("%s: %q", p, got.Error)
 		}
@@ -478,14 +478,14 @@ func TestAppAndServiceDetail(t *testing.T) {
 
 func TestHostDetailRange(t *testing.T) {
 	e := newEnv(t)
-	big := container("afraz-prod", "web", "running", "", "")
+	big := container("myapp-prod", "web", "running", "", "")
 	big.CPUPercent, big.MemBytes = 90, 10
-	fat := container("afraz-prod", "worker", "running", "", "")
+	fat := container("myapp-prod", "worker", "running", "", "")
 	fat.CPUPercent, fat.MemBytes = 5, 900
 	snap := hostSnap(big, fat)
 	snap.Time = e.now.Add(-time.Hour - time.Minute)
-	e.state.Set("risweb", snap, e.now)
-	if err := e.store.SaveSnapshot(context.Background(), "risweb", snap); err != nil {
+	e.state.Set("web", snap, e.now)
+	if err := e.store.SaveSnapshot(context.Background(), "web", snap); err != nil {
 		t.Fatal(err)
 	}
 
@@ -494,18 +494,18 @@ func TestHostDetailRange(t *testing.T) {
 		Series         []struct{ CPUPercent float64 }
 		TopCPU, TopMem []struct{ Service string }
 	}
-	h1 := decode[hostWire](t, e.get("/api/hosts/risweb"), http.StatusOK)
+	h1 := decode[hostWire](t, e.get("/api/hosts/web"), http.StatusOK)
 	if len(h1.Series) != 0 {
 		t.Errorf("default range 1h returned a sample from 61m ago: %+v", h1.Series)
 	}
-	h := decode[hostWire](t, e.get("/api/hosts/risweb?range=24h"), http.StatusOK)
-	if h.Host.Name != "risweb" || len(h.Series) != 1 {
+	h := decode[hostWire](t, e.get("/api/hosts/web?range=24h"), http.StatusOK)
+	if h.Host.Name != "web" || len(h.Series) != 1 {
 		t.Errorf("host detail = %+v", h)
 	}
 	if h.TopCPU[0].Service != "web" || h.TopMem[0].Service != "worker" {
 		t.Errorf("top lists cpu=%+v mem=%+v", h.TopCPU, h.TopMem)
 	}
-	if got := decode[apiError](t, e.get("/api/hosts/risweb?range=2h"), http.StatusBadRequest); got.Error != "invalid_range" {
+	if got := decode[apiError](t, e.get("/api/hosts/web?range=2h"), http.StatusBadRequest); got.Error != "invalid_range" {
 		t.Errorf("range=2h: %q", got.Error)
 	}
 	if resp := e.get("/api/hosts/nope"); resp.StatusCode != http.StatusNotFound {
@@ -516,11 +516,11 @@ func TestHostDetailRange(t *testing.T) {
 func TestLogsRejectsInvalidFilter(t *testing.T) {
 	e := newEnv(t)
 	for _, c := range []struct{ query, raw string }{
-		{"host=risweb&project=x+y", "x y"},
-		{"host=risweb&from=yesterday-ish", "yesterday-ish"},
-		{"host=risweb&limit=lots-please", "lots-please"},
-		{"host=risweb&regex=1&q=(unclosed", "(unclosed"},
-		{"project=afraz-prod", ""},
+		{"host=web&project=x+y", "x y"},
+		{"host=web&from=yesterday-ish", "yesterday-ish"},
+		{"host=web&limit=lots-please", "lots-please"},
+		{"host=web&regex=1&q=(unclosed", "(unclosed"},
+		{"project=myapp-prod", ""},
 	} {
 		got := decode[apiError](t, e.get("/api/logs?"+c.query), http.StatusBadRequest)
 		if got.Error != "invalid_query" || got.Detail == "" {
@@ -543,15 +543,15 @@ type eventWire struct {
 func TestLogsIncludesOutages(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	if err := e.store.AddOutage(ctx, "risweb", "afraz-prod-web-1", e.now.Add(-30*time.Minute), e.now.Add(-20*time.Minute)); err != nil {
+	if err := e.store.AddOutage(ctx, "web", "myapp-prod-web-1", e.now.Add(-30*time.Minute), e.now.Add(-20*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.AddOutage(ctx, "risweb", "old", e.now.Add(-3*time.Hour), e.now.Add(-2*time.Hour)); err != nil {
+	if err := e.store.AddOutage(ctx, "web", "old", e.now.Add(-3*time.Hour), e.now.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	e.logs.answer = func(loki.LogQuery) ([]loki.Result, error) {
 		return []loki.Result{{
-			Labels: loki.Labels{Host: "risweb", Project: "afraz-prod", Service: "web", Container: "afraz-prod-web-1"},
+			Labels: loki.Labels{Host: "web", Project: "myapp-prod", Service: "web", Container: "myapp-prod-web-1"},
 			Time:   e.now.Add(-time.Minute), Line: "boom", Level: "error", Fingerprint: "fp1",
 		}}, nil
 	}
@@ -563,23 +563,23 @@ func TestLogsIncludesOutages(t *testing.T) {
 			From, To     time.Time
 		}
 		Truncated bool
-	}](t, e.get("/api/logs?host=risweb&service=web&service=worker&level=error&q=boom"), http.StatusOK)
+	}](t, e.get("/api/logs?host=web&service=web&service=worker&level=error&q=boom"), http.StatusOK)
 	if len(res.Events) != 1 || res.Events[0].Text != "boom" || res.Events[0].Fingerprint != "fp1" || res.Events[0].Service != "web" {
 		t.Errorf("events = %+v", res.Events)
 	}
-	if len(res.Outages) != 1 || res.Outages[0].Stream != "afraz-prod-web-1" {
+	if len(res.Outages) != 1 || res.Outages[0].Stream != "myapp-prod-web-1" {
 		t.Errorf("outages = %+v", res.Outages)
 	}
 	if res.Truncated {
 		t.Error("1 event under the default 500 limit reported as truncated")
 	}
 	q := e.logs.seen()[0]
-	if q.Host != "risweb" || strings.Join(q.Services, ",") != "web,worker" || q.Levels[0] != "error" ||
+	if q.Host != "web" || strings.Join(q.Services, ",") != "web,worker" || q.Levels[0] != "error" ||
 		q.Text != "boom" || q.Limit != 500 || !q.To.Equal(e.now) || !q.From.Equal(e.now.Add(-time.Hour)) {
 		t.Errorf("query = %+v", q)
 	}
 
-	trunc := decode[struct{ Truncated bool }](t, e.get("/api/logs?host=risweb&limit=1"), http.StatusOK)
+	trunc := decode[struct{ Truncated bool }](t, e.get("/api/logs?host=web&limit=1"), http.StatusOK)
 	if !trunc.Truncated {
 		t.Error("len(events) == limit must report truncated")
 	}
@@ -590,7 +590,7 @@ func TestLogsReportsLokiFailure(t *testing.T) {
 	e.logs.answer = func(loki.LogQuery) ([]loki.Result, error) {
 		return nil, errors.New("loki: query failed with status 500")
 	}
-	got := decode[apiError](t, e.get("/api/logs?host=risweb"), http.StatusBadGateway)
+	got := decode[apiError](t, e.get("/api/logs?host=web"), http.StatusBadGateway)
 	if got.Error != "logs_unavailable" || got.Detail != "" {
 		t.Errorf("got %+v", got)
 	}
@@ -606,7 +606,7 @@ func TestLogsContext(t *testing.T) {
 		return []loki.Result{{Time: at.Add(-time.Second), Line: "b1"}, {Time: at.Add(-2 * time.Second), Line: "b2"}}, nil
 	}
 	res := decode[struct{ Before, After []eventWire }](t,
-		e.get("/api/logs/context?host=risweb&container=afraz-prod-web-1&time=2026-11-30T09:00:00.0000005Z"), http.StatusOK)
+		e.get("/api/logs/context?host=web&container=myapp-prod-web-1&time=2026-11-30T09:00:00.0000005Z"), http.StatusOK)
 	if len(res.Before) != 2 || res.Before[0].Text != "b2" || res.After[0].Text != "a1" {
 		t.Errorf("context = %+v", res)
 	}
@@ -615,7 +615,7 @@ func TestLogsContext(t *testing.T) {
 		t.Fatalf("queries = %+v", qs)
 	}
 	for _, q := range qs {
-		if q.Container != "afraz-prod-web-1" || q.Limit != 50 || q.To.Sub(q.From) != time.Hour {
+		if q.Container != "myapp-prod-web-1" || q.Limit != 50 || q.To.Sub(q.From) != time.Hour {
 			t.Errorf("query = %+v", q)
 		}
 		if q.Forward && !q.From.Equal(at) || !q.Forward && !q.To.Equal(at) {
@@ -623,9 +623,9 @@ func TestLogsContext(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"host=risweb&container=Bad+Name&time=2026-11-30T09:00:00Z",
-		"host=risweb&container=c&time=noon",
-		"host=risweb&time=2026-11-30T09:00:00Z",
+		"host=web&container=Bad+Name&time=2026-11-30T09:00:00Z",
+		"host=web&container=c&time=noon",
+		"host=web&time=2026-11-30T09:00:00Z",
 	} {
 		if got := decode[apiError](t, e.get("/api/logs/context?"+bad), http.StatusBadRequest); got.Error != "invalid_query" {
 			t.Errorf("%s: %+v", bad, got)
@@ -638,20 +638,20 @@ func TestErrorListAndDetail(t *testing.T) {
 	ctx := context.Background()
 	sampleAt := e.now.Add(-time.Minute)
 	g, _, err := e.store.RecordError(ctx, store.Occurrence{
-		Key: "fp-key", Title: "KeyError: x", Project: "afraz-prod", Service: "web",
-		Host: "risweb", Container: "afraz-prod-web-1", Time: sampleAt,
+		Key: "fp-key", Title: "KeyError: x", Project: "myapp-prod", Service: "web",
+		Host: "web", Container: "myapp-prod-web-1", Time: sampleAt,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.logs.answer = func(loki.LogQuery) ([]loki.Result, error) {
 		return []loki.Result{
-			{Labels: loki.Labels{Host: "risweb"}, Time: sampleAt, Line: "other error", Fingerprint: "other"},
-			{Labels: loki.Labels{Host: "risweb"}, Time: sampleAt, Line: "Traceback...", Fingerprint: "fp-key"},
+			{Labels: loki.Labels{Host: "web"}, Time: sampleAt, Line: "other error", Fingerprint: "other"},
+			{Labels: loki.Labels{Host: "web"}, Time: sampleAt, Line: "Traceback...", Fingerprint: "fp-key"},
 		}, nil
 	}
 
-	list := decode[[]struct{ ID int64 }](t, e.get("/api/errors?status=new&project=afraz-prod"), http.StatusOK)
+	list := decode[[]struct{ ID int64 }](t, e.get("/api/errors?status=new&project=myapp-prod"), http.StatusOK)
 	if len(list) != 1 || list[0].ID != g.ID {
 		t.Errorf("list = %+v", list)
 	}
@@ -668,7 +668,7 @@ func TestErrorListAndDetail(t *testing.T) {
 		t.Fatalf("detail = %+v sample=%+v", det, det.Sample)
 	}
 	q := e.logs.seen()[0]
-	if q.Host != "risweb" || q.Container != "afraz-prod-web-1" ||
+	if q.Host != "web" || q.Container != "myapp-prod-web-1" ||
 		!q.Forward || !q.From.Equal(sampleAt) || !q.To.Equal(sampleAt.Add(time.Second)) {
 		t.Errorf("sample query = %+v", q)
 	}
@@ -689,7 +689,7 @@ func TestErrorListAndDetail(t *testing.T) {
 func TestErrorStatusRequiresCSRF(t *testing.T) {
 	e := newEnv(t)
 	g, _, err := e.store.RecordError(context.Background(), store.Occurrence{
-		Key: "k", Title: "t", Project: "afraz-prod", Service: "web", Time: e.now,
+		Key: "k", Title: "t", Project: "myapp-prod", Service: "web", Time: e.now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -771,38 +771,38 @@ func keysOf(t *testing.T, body []byte, path ...any) string {
 func TestWireNames(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	c := container("afraz-prod", "web", "running", "", "aaaaaaa")
+	c := container("myapp-prod", "web", "running", "", "aaaaaaa")
 	c.StatsAt = e.now
 	snap := hostSnap(c)
 	snap.Time = e.now.Add(-time.Minute)
-	e.state.Set("risweb", snap, e.now)
-	e.state.SetChecks("risweb", []agentapi.CheckResult{
-		{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: "ok", IntervalSec: 60},
+	e.state.Set("web", snap, e.now)
+	e.state.SetChecks("web", []agentapi.CheckResult{
+		{ID: "app-http", Project: "myapp-prod", Service: "web", Status: "ok", IntervalSec: 60},
 		{ID: "deploy-runner", Status: "ok", IntervalSec: 60},
 	}, e.now)
-	e.state.SetUnits("risweb", []agentapi.Unit{
-		{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "success"},
-		{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active", Triggers: "afraz-backup-full.service"},
+	e.state.SetUnits("web", []agentapi.Unit{
+		{Name: "backup-full.service", Kind: "service", Backup: true, Active: "inactive", Result: "success"},
+		{Name: "backup-full.timer", Kind: "timer", Backup: true, Active: "active", Triggers: "backup-full.service"},
 	}, e.now)
-	e.state.SetPostgres("risweb", agentapi.Postgres{
+	e.state.SetPostgres("web", agentapi.Postgres{
 		Up: true, Version: "16.4", MaxConnections: 100, Connections: map[string]int{"active": 2},
 		LongestQuery: &agentapi.PGActivity{DurationSec: 3, Query: "SELECT 1"},
-		Databases:    []agentapi.PGDatabase{{Name: "afraz", SizeBytes: 10}}, CollectedAt: e.now,
+		Databases:    []agentapi.PGDatabase{{Name: "myapp", SizeBytes: 10}}, CollectedAt: e.now,
 	}, e.now)
-	if err := e.store.SaveSnapshot(ctx, "risweb", snap); err != nil {
+	if err := e.store.SaveSnapshot(ctx, "web", snap); err != nil {
 		t.Fatal(err)
 	}
 	g, _, err := e.store.RecordError(ctx, store.Occurrence{
-		Key: "k", Title: "t", Project: "afraz-prod", Service: "web", Time: e.now,
+		Key: "k", Title: "t", Project: "myapp-prod", Service: "web", Time: e.now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.AddOutage(ctx, "risweb", "s", e.now.Add(-10*time.Minute), e.now.Add(-5*time.Minute)); err != nil {
+	if err := e.store.AddOutage(ctx, "web", "s", e.now.Add(-10*time.Minute), e.now.Add(-5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	e.logs.answer = func(loki.LogQuery) ([]loki.Result, error) {
-		return []loki.Result{{Labels: loki.Labels{Host: "risweb"}, Time: e.now, Line: "x"}}, nil
+		return []loki.Result{{Labels: loki.Labels{Host: "web"}, Time: e.now, Line: "x"}}, nil
 	}
 	body := func(path string) []byte {
 		resp := e.get(path)
@@ -824,10 +824,10 @@ func TestWireNames(t *testing.T) {
 	)
 	ov := body("/api/overview")
 	dbD := body("/api/database")
-	logs := body("/api/logs?host=risweb")
-	hostD := body("/api/hosts/risweb?range=24h")
-	svcD := body("/api/apps/afraz-prod/web")
-	ctxD := body("/api/logs/context?host=risweb&container=c&time=" + e.now.Format(time.RFC3339))
+	logs := body("/api/logs?host=web")
+	hostD := body("/api/hosts/web?range=24h")
+	svcD := body("/api/apps/myapp-prod/web")
+	ctxD := body("/api/logs/context?host=web&container=c&time=" + e.now.Format(time.RFC3339))
 	errD := body("/api/errors/" + itoa(g.ID))
 	for _, c := range []struct {
 		body []byte
@@ -848,7 +848,7 @@ func TestWireNames(t *testing.T) {
 		{dbD, []any{"hosts", 0, "postgres", "longestQuery"}, "application database durationSec query state"},
 		{dbD, []any{"hosts", 0, "backups", 0}, "active exitCode finishedAt logService name nextRun result status"},
 		{ov, []any{"topErrors", 0}, errView},
-		{body("/api/apps/afraz-prod"), nil, "app errors"},
+		{body("/api/apps/myapp-prod"), nil, "app errors"},
 		{svcD, nil, "checks errors series service"},
 		{svcD, []any{"series", 0}, "cpuPercent memBytes restartCount time"},
 		{hostD, nil, "host series topCpu topMem"},
@@ -869,9 +869,9 @@ func TestWireNames(t *testing.T) {
 func TestEmptyListsEncodeAsArrays(t *testing.T) {
 	e := newEnv(t, func(c *Config) { c.Apps = nil })
 	for path, want := range map[string]string{
-		"/api/overview":         `{"apps":[],"hosts":[],"topErrors":[]}`,
-		"/api/errors":           `[]`,
-		"/api/logs?host=risweb": `{"events":[],"outages":[],"truncated":false}`,
+		"/api/overview":      `{"apps":[],"hosts":[],"topErrors":[]}`,
+		"/api/errors":        `[]`,
+		"/api/logs?host=web": `{"events":[],"outages":[],"truncated":false}`,
 	} {
 		b, _ := io.ReadAll(e.get(path).Body)
 		if got := strings.TrimSpace(string(b)); got != want {
@@ -882,31 +882,31 @@ func TestEmptyListsEncodeAsArrays(t *testing.T) {
 
 func TestConfiguredAppWithoutContainersIsDown(t *testing.T) {
 	e := newEnv(t)
-	e.state.Register("risweb") // never polled: no snapshot
-	e.state.Set("risdb", hostSnap(container("scholaratlas-prod", "web", "running", "", "")), e.now)
+	e.state.Register("web") // never polled: no snapshot
+	e.state.Set("db", hostSnap(container("analytics-prod", "web", "running", "", "")), e.now)
 
 	ov := decode[overviewWire](t, e.get("/api/overview"), http.StatusOK)
 	var got []string
 	for _, a := range ov.Apps {
 		got = append(got, a.Label+":"+a.Status)
 	}
-	if strings.Join(got, " ") != "Afraz:down ScholarAtlas:ok" {
+	if strings.Join(got, " ") != "MyApp:down Analytics:ok" {
 		t.Errorf("apps = %v, want every configured app", got)
 	}
 	if ov.Apps[0].Services == nil || len(ov.Apps[0].Services) != 0 {
-		t.Errorf("afraz services = %#v, want []", ov.Apps[0].Services)
+		t.Errorf("myapp services = %#v, want []", ov.Apps[0].Services)
 	}
 	app := decode[struct {
 		App struct{ Project, Status string }
-	}](t, e.get("/api/apps/afraz-prod"), http.StatusOK)
-	if app.App.Project != "afraz-prod" || app.App.Status != "down" {
+	}](t, e.get("/api/apps/myapp-prod"), http.StatusOK)
+	if app.App.Project != "myapp-prod" || app.App.Status != "down" {
 		t.Errorf("app page = %+v", app)
 	}
-	raw, _ := io.ReadAll(e.get("/api/apps/afraz-prod").Body)
+	raw, _ := io.ReadAll(e.get("/api/apps/myapp-prod").Body)
 	if !strings.Contains(string(raw), `"services":[]`) {
 		t.Errorf("services must encode as []: %s", raw)
 	}
-	if resp := e.get("/api/apps/afraz-prod/web"); resp.StatusCode != http.StatusNotFound {
+	if resp := e.get("/api/apps/myapp-prod/web"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("service of an empty app: status %d, want 404", resp.StatusCode)
 	}
 }
@@ -935,8 +935,8 @@ func TestErrorSampleSurvivesABurst(t *testing.T) {
 	e := newEnv(t)
 	at := e.now.Add(-time.Minute)
 	g, _, err := e.store.RecordError(context.Background(), store.Occurrence{
-		Key: "fp-key", Title: "KeyError: x", Project: "afraz-prod", Service: "web",
-		Host: "risweb", Container: "afraz-prod-web-1", Time: at,
+		Key: "fp-key", Title: "KeyError: x", Project: "myapp-prod", Service: "web",
+		Host: "web", Container: "myapp-prod-web-1", Time: at,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -964,8 +964,8 @@ func TestErrorSampleLooksBackward(t *testing.T) {
 	e := newEnv(t)
 	at := e.now.Add(-time.Minute)
 	g, _, err := e.store.RecordError(context.Background(), store.Occurrence{
-		Key: "fp-key", Title: "t", Project: "afraz-prod", Service: "web",
-		Host: "risweb", Container: "afraz-prod-web-1", Time: at,
+		Key: "fp-key", Title: "t", Project: "myapp-prod", Service: "web",
+		Host: "web", Container: "myapp-prod-web-1", Time: at,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -978,11 +978,11 @@ func TestErrorSampleLooksBackward(t *testing.T) {
 }
 
 func healthyApps(e *env, checks ...agentapi.CheckResult) {
-	e.state.Set("risweb", hostSnap(
-		container("afraz-prod", "web", "running", "", "aaaaaaa"),
-		container("scholaratlas-prod", "web", "running", "", "bbbbbbb"),
+	e.state.Set("web", hostSnap(
+		container("myapp-prod", "web", "running", "", "aaaaaaa"),
+		container("analytics-prod", "web", "running", "", "bbbbbbb"),
 	), e.now)
-	e.state.SetChecks("risweb", checks, e.now)
+	e.state.SetChecks("web", checks, e.now)
 }
 
 func decodeOverview(t *testing.T, e *env) Overview {
@@ -997,15 +997,15 @@ func decodeOverview(t *testing.T, e *env) Overview {
 func TestChecksShapeAppAndHostStatus(t *testing.T) {
 	e := newEnv(t)
 	healthyApps(e,
-		agentapi.CheckResult{ID: "afraz-http", Label: "Afraz health", Project: "afraz-prod", Service: "web", Status: agentapi.CheckOK, Summary: "HTTP 200", IntervalSec: 60},
-		agentapi.CheckResult{ID: "afraz-search", Label: "Afraz search", Project: "afraz-prod", Service: "web", Status: agentapi.CheckFail, Summary: "exit 1: index empty", Detail: "boom", IntervalSec: 900},
-		agentapi.CheckResult{ID: "scholaratlas-queues", Project: "scholaratlas-prod", Status: agentapi.CheckWarn, IntervalSec: 60},
+		agentapi.CheckResult{ID: "app-http", Label: "MyApp health", Project: "myapp-prod", Service: "web", Status: agentapi.CheckOK, Summary: "HTTP 200", IntervalSec: 60},
+		agentapi.CheckResult{ID: "app-search", Label: "MyApp search", Project: "myapp-prod", Service: "web", Status: agentapi.CheckFail, Summary: "exit 1: index empty", Detail: "boom", IntervalSec: 900},
+		agentapi.CheckResult{ID: "analytics-queues", Project: "analytics-prod", Status: agentapi.CheckWarn, IntervalSec: 60},
 		agentapi.CheckResult{ID: "deploy-runner", Label: "Deploy runner", Status: agentapi.CheckOK, IntervalSec: 60},
 	)
 	ov := decodeOverview(t, e)
-	afraz, sa := ov.Apps[0], ov.Apps[1]
-	if afraz.Status != statusDown || len(afraz.Checks) != 2 || afraz.Checks[0].ID != "afraz-http" || afraz.Checks[1].Status != statusDown {
-		t.Errorf("afraz = %+v", afraz)
+	myapp, sa := ov.Apps[0], ov.Apps[1]
+	if myapp.Status != statusDown || len(myapp.Checks) != 2 || myapp.Checks[0].ID != "app-http" || myapp.Checks[1].Status != statusDown {
+		t.Errorf("myapp = %+v", myapp)
 	}
 	if sa.Status != statusWarn {
 		t.Errorf("a warn check must degrade a healthy app: %+v", sa)
@@ -1015,7 +1015,7 @@ func TestChecksShapeAppAndHostStatus(t *testing.T) {
 	}
 	for _, a := range ov.Apps {
 		for _, c := range a.Checks {
-			if c.Host != "risweb" {
+			if c.Host != "web" {
 				t.Errorf("check host = %q", c.Host)
 			}
 		}
@@ -1025,18 +1025,18 @@ func TestChecksShapeAppAndHostStatus(t *testing.T) {
 func TestServiceDetailListsOnlyItsChecks(t *testing.T) {
 	e := newEnv(t)
 	healthyApps(e,
-		agentapi.CheckResult{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: agentapi.CheckOK, IntervalSec: 60},
-		agentapi.CheckResult{ID: "afraz-async", Project: "afraz-prod", Service: "celery-beat", Status: agentapi.CheckOK, IntervalSec: 300},
+		agentapi.CheckResult{ID: "app-http", Project: "myapp-prod", Service: "web", Status: agentapi.CheckOK, IntervalSec: 60},
+		agentapi.CheckResult{ID: "app-async", Project: "myapp-prod", Service: "celery-beat", Status: agentapi.CheckOK, IntervalSec: 300},
 	)
 	var d ServiceDetail
-	if err := json.NewDecoder(e.get("/api/apps/afraz-prod/web").Body).Decode(&d); err != nil {
+	if err := json.NewDecoder(e.get("/api/apps/myapp-prod/web").Body).Decode(&d); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Checks) != 1 || d.Checks[0].ID != "afraz-http" {
+	if len(d.Checks) != 1 || d.Checks[0].ID != "app-http" {
 		t.Errorf("checks = %+v", d.Checks)
 	}
 	var a AppDetail
-	if err := json.NewDecoder(e.get("/api/apps/afraz-prod").Body).Decode(&a); err != nil {
+	if err := json.NewDecoder(e.get("/api/apps/myapp-prod").Body).Decode(&a); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.App.Checks) != 2 {
@@ -1047,9 +1047,9 @@ func TestServiceDetailListsOnlyItsChecks(t *testing.T) {
 func TestStaleChecksDegradeButKeepFailures(t *testing.T) {
 	e := newEnv(t)
 	healthyApps(e,
-		agentapi.CheckResult{ID: "afraz-http", Project: "afraz-prod", Service: "web", Status: agentapi.CheckOK, IntervalSec: 60},
-		agentapi.CheckResult{ID: "afraz-search", Project: "afraz-prod", Service: "web", Status: agentapi.CheckFail, IntervalSec: 60},
-		agentapi.CheckResult{ID: "old-but-reported", Project: "scholaratlas-prod", Status: agentapi.CheckOK, IntervalSec: 60, AgeSec: 600},
+		agentapi.CheckResult{ID: "app-http", Project: "myapp-prod", Service: "web", Status: agentapi.CheckOK, IntervalSec: 60},
+		agentapi.CheckResult{ID: "app-search", Project: "myapp-prod", Service: "web", Status: agentapi.CheckFail, IntervalSec: 60},
+		agentapi.CheckResult{ID: "old-but-reported", Project: "analytics-prod", Status: agentapi.CheckOK, IntervalSec: 60, AgeSec: 600},
 	)
 	byID := func() map[string]CheckView {
 		m := map[string]CheckView{}
@@ -1061,25 +1061,25 @@ func TestStaleChecksDegradeButKeepFailures(t *testing.T) {
 		return m
 	}
 	got := byID()
-	if got["afraz-http"].Stale || got["afraz-http"].Status != statusOK {
-		t.Errorf("fresh = %+v", got["afraz-http"])
+	if got["app-http"].Stale || got["app-http"].Status != statusOK {
+		t.Errorf("fresh = %+v", got["app-http"])
 	}
 	if !got["old-but-reported"].Stale || got["old-but-reported"].Status != statusWarn {
 		t.Errorf("agent-reported age 600s on a 60s check must be stale: %+v", got["old-but-reported"])
 	}
 	e.clock.Advance(4 * time.Minute) // past 3 intervals + grace, no new fetch
 	got = byID()
-	if !got["afraz-http"].Stale || got["afraz-http"].Status != statusWarn {
-		t.Errorf("aged ok = %+v", got["afraz-http"])
+	if !got["app-http"].Stale || got["app-http"].Status != statusWarn {
+		t.Errorf("aged ok = %+v", got["app-http"])
 	}
-	if got["afraz-search"].Status != statusDown {
-		t.Errorf("a stale failure must stay down: %+v", got["afraz-search"])
+	if got["app-search"].Status != statusDown {
+		t.Errorf("a stale failure must stay down: %+v", got["app-search"])
 	}
 }
 
 func TestChecksOfAbsentAppStillShowAnApp(t *testing.T) {
 	e := newEnv(t, func(c *Config) { c.Apps = nil })
-	e.state.SetChecks("risweb", []agentapi.CheckResult{
+	e.state.SetChecks("web", []agentapi.CheckResult{
 		{ID: "x", Project: "other-prod", Status: agentapi.CheckOK, IntervalSec: 60},
 	}, e.now)
 	ov := decodeOverview(t, e)
@@ -1097,12 +1097,12 @@ func TestUnitStatus(t *testing.T) {
 		{agentapi.Unit{Name: "postgresql@16-main.service", Kind: "service", Active: "inactive", Result: "success"}, statusDown},
 		{agentapi.Unit{Name: "x.service", Kind: "service", Active: "failed"}, statusDown},
 		{agentapi.Unit{Name: "x.service", Kind: "service", Active: "active", Result: "exit-code"}, statusDown},
-		{agentapi.Unit{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "success"}, statusOK},
-		{agentapi.Unit{Name: "afraz-backup-full.service", Kind: "service", Active: "activating", Result: "success"}, statusOK},
-		{agentapi.Unit{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "exit-code"}, statusDown},
+		{agentapi.Unit{Name: "backup-full.service", Kind: "service", Backup: true, Active: "inactive", Result: "success"}, statusOK},
+		{agentapi.Unit{Name: "backup-full.service", Kind: "service", Backup: true, Active: "activating", Result: "success"}, statusOK},
+		{agentapi.Unit{Name: "backup-full.service", Kind: "service", Backup: true, Active: "inactive", Result: "exit-code"}, statusDown},
 		{agentapi.Unit{Name: "x.service", Kind: "service", Active: "activating", Result: "success"}, statusWarn},
-		{agentapi.Unit{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active"}, statusOK},
-		{agentapi.Unit{Name: "afraz-backup-full.timer", Kind: "timer", Active: "inactive"}, statusDown},
+		{agentapi.Unit{Name: "backup-full.timer", Kind: "timer", Backup: true, Active: "active"}, statusOK},
+		{agentapi.Unit{Name: "backup-full.timer", Kind: "timer", Backup: true, Active: "inactive"}, statusDown},
 		{agentapi.Unit{Name: "x.mount", Kind: "other", Active: "active"}, statusOK},
 		{agentapi.Unit{Name: "x.mount", Kind: "other", Active: "inactive"}, statusWarn},
 	}
@@ -1152,34 +1152,34 @@ func TestDatabaseEndpoint(t *testing.T) {
 	if err := json.NewDecoder(e.get("/api/database").Body).Decode(&r); err != nil || r.Hosts == nil || len(r.Hosts) != 0 {
 		t.Fatalf("empty = %+v, %v", r, err)
 	}
-	e.state.Set("risweb", hostSnap(), e.now) // a host without a database stays out
-	e.state.Set("risdb", hostSnap(), e.now)
+	e.state.Set("web", hostSnap(), e.now) // a host without a database stays out
+	e.state.Set("db", hostSnap(), e.now)
 	next := e.now.Add(3 * time.Hour)
-	e.state.SetUnits("risdb", []agentapi.Unit{
+	e.state.SetUnits("db", []agentapi.Unit{
 		{Name: "postgresql@16-main.service", Kind: "service", Active: "active", Result: "success"},
-		{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive", Result: "exit-code", ExitCode: 2, FinishedAt: e.now.Add(-time.Hour)},
-		{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active", NextElapse: next, Triggers: "afraz-backup-full.service"},
-		{Name: "afraz-pgbackrest-verify.service", Kind: "service", Active: "inactive", Result: "success"},
+		{Name: "backup-full.service", Kind: "service", Backup: true, Active: "inactive", Result: "exit-code", ExitCode: 2, FinishedAt: e.now.Add(-time.Hour)},
+		{Name: "backup-full.timer", Kind: "timer", Backup: true, Active: "active", NextElapse: next, Triggers: "backup-full.service"},
+		{Name: "pgbackrest-verify.service", Kind: "service", Backup: true, Active: "inactive", Result: "success"},
 	}, e.now)
-	e.state.SetPostgres("risdb", agentapi.Postgres{Up: true, Version: "16.4", MaxConnections: 100}, e.now)
-	e.state.SetChecks("risdb", []agentapi.CheckResult{
+	e.state.SetPostgres("db", agentapi.Postgres{Up: true, Version: "16.4", MaxConnections: 100}, e.now)
+	e.state.SetChecks("db", []agentapi.CheckResult{
 		{ID: "postgres", Status: agentapi.CheckOK, IntervalSec: 30},
-		{ID: "backups", Status: agentapi.CheckFail, Summary: "afraz-backup-full.service failed (exit-code)", IntervalSec: 300},
+		{ID: "backups", Status: agentapi.CheckFail, Summary: "backup-full.service failed (exit-code)", IntervalSec: 300},
 		{ID: "deploy-runner", Status: agentapi.CheckOK, IntervalSec: 60},
 	}, e.now)
 
 	if err := json.NewDecoder(e.get("/api/database").Body).Decode(&r); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Hosts) != 1 || r.Hosts[0].Host != "risdb" {
+	if len(r.Hosts) != 1 || r.Hosts[0].Host != "db" {
 		t.Fatalf("hosts = %+v", r.Hosts)
 	}
 	h := r.Hosts[0]
 	if h.Postgres == nil || h.Postgres.Status != statusOK || h.Postgres.Version != "16.4" {
 		t.Errorf("postgres = %+v", h.Postgres)
 	}
-	if len(h.Backups) != 2 || h.Backups[0].Name != "afraz-backup-full.service" || h.Backups[0].Status != statusDown ||
-		!h.Backups[0].NextRun.Equal(next) || h.Backups[0].ExitCode != 2 || h.Backups[0].LogService != "afraz-backup-full" {
+	if len(h.Backups) != 2 || h.Backups[0].Name != "backup-full.service" || h.Backups[0].Status != statusDown ||
+		!h.Backups[0].NextRun.Equal(next) || h.Backups[0].ExitCode != 2 || h.Backups[0].LogService != "backup-full" {
 		t.Errorf("backups = %+v", h.Backups)
 	}
 	if h.Backups[1].Status != statusOK || !h.Backups[1].NextRun.IsZero() {
@@ -1196,7 +1196,7 @@ func TestDatabaseEndpoint(t *testing.T) {
 	}
 	var units []UnitView
 	for _, hv := range ov.Hosts {
-		if hv.Name == "risdb" {
+		if hv.Name == "db" {
 			units = hv.Units
 		}
 	}

@@ -14,18 +14,18 @@ example is `deploy/hub.example.json`.
     "cert": "/etc/didban/hub-client.crt",
     "key": "/etc/didban/hub-client.key"
   },
-  "public_url": "https://192.168.51.33:8443",
+  "public_url": "https://192.0.2.10:8443",
   "timezone": "Asia/Tehran",
   "heartbeat_at": "08:00",
-  "agents": [{ "name": "risweb", "address": "unix:/run/didban/agent.sock" }],
-  "apps": [{ "project": "afraz-prod", "label": "Afraz" }]
+  "agents": [{ "name": "web", "address": "unix:/run/didban/agent.sock" }],
+  "apps": [{ "project": "myapp-prod", "label": "MyApp" }]
 }
 ```
 
 !!! note "Paths are inside the container"
     The hub runs in a container. Paths such as `/etc/didban/hub-web.crt` are
     paths **in the container**, where `/etc/didban/hub` on the host is
-    mounted. See [Install on risweb](../operations/install.md).
+    mounted. See [Install the hub](../operations/install.md).
 
 ## Keys
 
@@ -40,7 +40,7 @@ example is `deploy/hub.example.json`.
 | `agents` | list | no | none | Agents to poll; see below |
 | `apps` | list | no | none | Compose project to label; see below |
 | `app_roots` | list of strings | no | `["/app/"]` | Path prefixes that count as *your code* when grouping errors and showing tracebacks |
-| `group_access_500` | list of strings | no | `["scholaratlas-prod"]` | Compose projects whose plain HTTP **500** access-log lines are grouped as errors. Use it for apps that log no traceback for a 500. For every other project a 500 access line is skipped (the app's own traceback is the error), while 502 and above are always grouped |
+| `group_access_500` | list of strings | no | none | Compose projects whose plain HTTP **500** access-log lines are grouped as errors. Use it for apps that log no traceback for a 500. For every other project a 500 access line is skipped (the app's own traceback is the error), while 502 and above are always grouped |
 | `initial_backfill` | duration string | no | `"1h"` | How far back logs are read the first time the hub sees a stream |
 | `public_url` | URL | no | | Where you open the UI, used for links in Telegram messages. Must look like `https://host:port`, with no path, query, user or fragment. Without it, messages carry no links |
 | `timezone` | IANA name | no | `UTC` | Zone in which `heartbeat_at` is read |

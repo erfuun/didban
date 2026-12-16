@@ -27,7 +27,7 @@ func (r *recordSink) Handle(_ context.Context, _ string, s agentapi.Stream, ev l
 func TestJournaldLinesAreEventsOfTheirOwn(t *testing.T) {
 	sink := &recordSink{}
 	st := agentapi.Stream{ID: "unit:pg.service", Source: "journald", Running: true}
-	f := &follower{p: &Puller{Sink: sink}, host: "risdb", s: st, sinkCtx: context.Background()}
+	f := &follower{p: &Puller{Sink: sink}, host: "db", s: st, sinkCtx: context.Background()}
 	f.asm = logs.NewAssembler(func(ev logs.Event) { t.Errorf("the assembler must not see journald lines: %+v", ev) }, time.Second)
 
 	at := time.Date(2026, 12, 2, 3, 0, 0, 0, time.UTC)
@@ -57,7 +57,7 @@ func TestJournaldLinesAreEventsOfTheirOwn(t *testing.T) {
 func TestJournaldSkipsLinesAlreadyIngested(t *testing.T) {
 	sink := &recordSink{}
 	at := time.Date(2026, 12, 2, 3, 0, 0, 0, time.UTC)
-	f := &follower{p: &Puller{Sink: sink}, host: "risdb", s: agentapi.Stream{Source: "journald"}, sinkCtx: context.Background()}
+	f := &follower{p: &Puller{Sink: sink}, host: "db", s: agentapi.Stream{Source: "journald"}, sinkCtx: context.Background()}
 	f.asm = logs.NewAssembler(func(logs.Event) {}, time.Second)
 	f.from.Time, f.skip, f.dedupe = at, 2, true // two entries at this microsecond were stored before
 

@@ -30,7 +30,7 @@ code, any error, its output and how long it took. **Recent runs** lists the
 newest; the hub keeps the newest 500 finished runs.
 
 When a run ends, the hub sends one Telegram message, such as *"Restarted
-afraz-prod/web (by admin) in 3s"*, with a link to the run. The message never
+myapp-prod/web (by admin) in 3s"*, with a link to the run. The message never
 contains the output.
 
 ## Limits

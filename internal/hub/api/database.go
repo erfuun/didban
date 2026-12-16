@@ -23,7 +23,7 @@ func unitViews(h collect.HostState, now time.Time) []UnitView {
 	stale := !h.UnitsAt.IsZero() && now.Sub(h.UnitsAt) > staleAfter
 	for _, u := range h.Units {
 		v := UnitView{
-			Name: u.Name, Kind: u.Kind, Description: u.Description, Active: u.Active, Sub: u.Sub,
+			Name: u.Name, Kind: u.Kind, Description: u.Description, Backup: u.Backup, Active: u.Active, Sub: u.Sub,
 			Result: u.Result, ExitCode: u.ExitCode, Status: unitStatus(u),
 			StartedAt: u.StartedAt, FinishedAt: u.FinishedAt, LastTrigger: u.LastTrigger,
 			NextElapse: u.NextElapse, Triggers: u.Triggers, Stale: stale,
@@ -57,7 +57,7 @@ func unitStatus(u agentapi.Unit) string {
 			return statusDown
 		case u.Active == "active":
 			return statusOK
-		case agentapi.IsBackupUnit(u.Name) && (u.Active == "inactive" || u.Active == "activating"):
+		case u.Backup && (u.Active == "inactive" || u.Active == "activating"):
 			return statusOK
 		case u.Active == "inactive":
 			return statusDown
@@ -120,7 +120,7 @@ func activityView(a *agentapi.PGActivity) *ActivityView {
 func backupViews(units []UnitView) []BackupView {
 	out := []BackupView{}
 	for _, u := range units {
-		if u.Kind != "service" || !agentapi.IsBackupUnit(u.Name) {
+		if u.Kind != "service" || !u.Backup {
 			continue
 		}
 		b := BackupView{

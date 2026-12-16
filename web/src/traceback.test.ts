@@ -3,7 +3,7 @@ import { groupFrames, splitTraceback } from "./traceback";
 
 // Format-derived from Django's and Python's documented output, not a real
 // sample (ruling R4): replace it once the operator supplies one.
-const fixtureAfraz500 = `2026-11-27 10:05:09,123 ERROR django.request Internal Server Error: /cartable/inbox/
+const fixtureMyApp500 = `2026-11-27 10:05:09,123 ERROR django.request Internal Server Error: /cartable/inbox/
 Traceback (most recent call last):
   File "/usr/local/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
     response = get_response(request)
@@ -18,7 +18,7 @@ KeyError: 'org_unit'
 `;
 
 test("splitTraceback marks app frames", () => {
-  const t = splitTraceback(fixtureAfraz500);
+  const t = splitTraceback(fixtureMyApp500);
   expect(t.exception).toBe("KeyError: 'org_unit'");
   expect(t.frames.filter((f) => f.app).at(-1)?.fn).toBe("inbox");
   expect(t.frames).toHaveLength(4);
@@ -92,13 +92,13 @@ test("the exception is the first non-indented line after the last frame", () => 
 });
 
 test("CRLF line endings parse like LF", () => {
-  const t = splitTraceback(fixtureAfraz500.replaceAll("\n", "\r\n"));
+  const t = splitTraceback(fixtureMyApp500.replaceAll("\n", "\r\n"));
   expect(t.exception).toBe("KeyError: 'org_unit'");
   expect(t.frames).toHaveLength(4);
 });
 
 test("groupFrames collapses runs of library frames", () => {
-  const t = splitTraceback(fixtureAfraz500);
+  const t = splitTraceback(fixtureMyApp500);
   const g = groupFrames(t.frames);
   expect(g.map((x) => x.kind)).toEqual(["library", "app", "library"]);
   const first = g[0];

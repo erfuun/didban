@@ -78,14 +78,14 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		if cfg.Checks.Systemd {
 			deps.Units = checks.DBusUnits{}
 		}
-		if cfg.Checks.Backups {
-			deps.BackupUnits = systemd.Reader{Bus: systemd.DBus{}, Patterns: checks.BackupPatterns}
+		if len(cfg.Checks.Backups) > 0 {
+			deps.BackupUnits = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Checks.Backups, BackupPatterns: cfg.Checks.Backups}
 		}
 		if cfg.Checks.Postgres {
 			pgc := postgres.Config{SocketDir: cfg.Postgres.SocketDir, Port: cfg.Postgres.Port, User: cfg.Postgres.User, Database: cfg.Postgres.Database}
 			deps.PGPing = func(ctx context.Context) error { return postgres.Ping(ctx, pgc) }
 		}
-		if cfg.Checks.Exec {
+		if len(cfg.Checks.Exec) > 0 {
 			// Fails at startup, not at the first run, in a noexec build.
 			ex, err := dockerexec.New()
 			if err != nil {
@@ -102,19 +102,19 @@ func runAgent(ctx context.Context, cfg config.Agent) error {
 		go runner.Run(ctx)
 	}
 
-	var actionSrc agent.ActionSource // stays a nil interface unless actions are enabled
-	if cfg.Actions {
+	var actionSrc agent.ActionSource // stays a nil interface unless actions are configured
+	if len(cfg.Actions) > 0 {
 		// Fails at startup, not at the first run, in a noexec build.
 		ex, err := dockerexec.New()
 		if err != nil {
 			return fmt.Errorf("actions: %w", err)
 		}
-		actionSrc = actions.New(ctx, actions.Catalog(), ex, nil)
+		actionSrc = actions.New(ctx, actions.Catalog(cfg.Actions), ex, nil)
 	}
 
 	var unitSrc agent.UnitSource // stays a nil interface when no units are configured
 	if len(cfg.Units) > 0 {
-		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units}
+		unitSrc = systemd.Reader{Bus: systemd.DBus{}, Patterns: cfg.Units, BackupPatterns: cfg.Checks.Backups}
 	}
 
 	var journalSrc agent.JournalSource // stays a nil interface without journald logs

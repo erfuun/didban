@@ -283,7 +283,7 @@ var _ CheckAPI = clientAPI{}
 
 func TestPollerStoresChecksAndKeepsThemWhenFetchFails(t *testing.T) {
 	api := &checkAPI{fakeAPI: fakeAPI{snap: sampleSnap()}, res: []agentapi.CheckResult{
-		{ID: "afraz-http", Status: agentapi.CheckOK, Metrics: map[string]float64{"cert_days": 30}},
+		{ID: "app-http", Status: agentapi.CheckOK, Metrics: map[string]float64{"cert_days": 30}},
 	}}
 	p := newPoller(newStore(t), Agent{Name: "h1", API: api})
 	p.PollOnce(t.Context())
@@ -386,7 +386,7 @@ func TestStateSetKeepsUnitsAndPostgres(t *testing.T) {
 func TestPollerKeepsCheckHistory(t *testing.T) {
 	st := newStore(t)
 	api := &checkAPI{fakeAPI: fakeAPI{snap: sampleSnap()}, res: []agentapi.CheckResult{
-		{ID: "afraz-http", Status: agentapi.CheckOK, AgeSec: 5, Metrics: map[string]float64{"latency_ms": 180}},
+		{ID: "app-http", Status: agentapi.CheckOK, AgeSec: 5, Metrics: map[string]float64{"latency_ms": 180}},
 	}}
 	p := newPoller(st, Agent{Name: "h1", API: api})
 	p.PollOnce(t.Context())
@@ -395,7 +395,7 @@ func TestPollerKeepsCheckHistory(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("got=%v err=%v", got, err)
 	}
-	if c := got[0]; c.Host != "h1" || c.ID != "afraz-http" || c.Runs != 1 || c.Latency.P99 != 180 {
+	if c := got[0]; c.Host != "h1" || c.ID != "app-http" || c.Runs != 1 || c.Latency.P99 != 180 {
 		t.Fatalf("history = %+v", c)
 	}
 }

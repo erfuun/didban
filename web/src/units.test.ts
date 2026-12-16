@@ -13,7 +13,7 @@ import {
 const NEVER = "0001-01-01T00:00:00Z";
 
 const unit = (over: Partial<UnitView>): UnitView => ({
-  name: "afraz-backup-full.service",
+  name: "backup-full.service",
   kind: "service",
   description: "",
   active: "inactive",
@@ -26,7 +26,7 @@ const unit = (over: Partial<UnitView>): UnitView => ({
   lastTrigger: NEVER,
   nextElapse: NEVER,
   triggers: "",
-  logService: "afraz-backup-full",
+  logService: "backup-full",
   stale: false,
   ...over,
 });
@@ -83,14 +83,14 @@ test("finishedText and nextText show a dash for never", () => {
 });
 
 const backup = (over: Partial<BackupView>): BackupView => ({
-  name: "afraz-backup-full.service",
+  name: "backup-full.service",
   status: "ok",
   active: "inactive",
   result: "success",
   exitCode: 0,
   finishedAt: "2026-12-02T02:00:00Z",
   nextRun: NEVER,
-  logService: "afraz-backup-full",
+  logService: "backup-full",
   ...over,
 });
 

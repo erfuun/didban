@@ -352,7 +352,7 @@ func TestChecksEndpoint(t *testing.T) {
 		t.Errorf("checks advertised without a source: %s", info.Body.String())
 	}
 
-	src := fakeChecks{res: []agentapi.CheckResult{{ID: "afraz-http", Status: agentapi.CheckOK, Metrics: map[string]float64{"cert_days": 40}}}}
+	src := fakeChecks{res: []agentapi.CheckResult{{ID: "app-http", Status: agentapi.CheckOK, Metrics: map[string]float64{"cert_days": 40}}}}
 	h := NewServer("web1", fakeHost{}, nil, src)
 	rec = get(t, h, http.MethodGet, "/v1/checks")
 	var got []agentapi.CheckResult

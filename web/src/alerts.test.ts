@@ -20,8 +20,8 @@ const firing = (over: Partial<FiringView>): FiringView => ({
   key: "k",
   rule: "disk",
   ruleLabel: "Disk nearly full",
-  title: "risweb: / is 91% full",
-  link: "/hosts/risweb",
+  title: "web: / is 91% full",
+  link: "/hosts/web",
   severity: "warning",
   since: "2026-12-02T10:00:00Z",
   notifiedAt: NEVER,
@@ -31,15 +31,15 @@ const firing = (over: Partial<FiringView>): FiringView => ({
 
 test("parseIgnore accepts lines and commas, trims, drops blanks and repeats", () => {
   expect(
-    parseIgnore("afraz-prod/migrate\n  scholaratlas-prod/init , afraz-prod/migrate\n\n"),
-  ).toEqual(["afraz-prod/migrate", "scholaratlas-prod/init"]);
+    parseIgnore("myapp-prod/migrate\n  analytics-prod/init , myapp-prod/migrate\n\n"),
+  ).toEqual(["myapp-prod/migrate", "analytics-prod/init"]);
   expect(parseIgnore("")).toEqual([]);
   expect(formatIgnore(["a/b", "c/d"])).toBe("a/b\nc/d");
 });
 
 test("validIgnoreEntry matches the hub's rule", () => {
-  expect(validIgnoreEntry("afraz-prod/migrate")).toBe(true);
-  for (const bad of ["afraz-prod", "/svc", "p/", "a/b/c", "a b/c", "a/ b", "x".repeat(130) + "/y"]) {
+  expect(validIgnoreEntry("myapp-prod/migrate")).toBe(true);
+  for (const bad of ["myapp-prod", "/svc", "p/", "a/b/c", "a b/c", "a/ b", "x".repeat(130) + "/y"]) {
     expect(validIgnoreEntry(bad)).toBe(false);
   }
 });

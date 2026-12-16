@@ -31,35 +31,35 @@ func (f *fakeActionSvc) Start(_ context.Context, host, id, actor string) (store.
 	return f.start(host, id, actor)
 }
 
-var webAction = agentapi.Action{ID: "afraz-restart-web", Label: "Restart web", Project: "afraz-prod", Service: "web",
-	Kind: agentapi.ActionRestart, Confirm: "Restart afraz-prod/web."}
+var webAction = agentapi.Action{ID: "app-restart-web", Label: "Restart web", Project: "myapp-prod", Service: "web",
+	Kind: agentapi.ActionRestart, Confirm: "Restart myapp-prod/web."}
 
 func actionEnv(t *testing.T, svc *fakeActionSvc) *env {
 	t.Helper()
 	e := newEnv(t, func(c *Config) { c.Actions = svc })
-	e.state.Register("risweb")
+	e.state.Register("web")
 	return e
 }
 
 func okStart(host, id, actor string) (store.ActionRun, error) {
-	return store.ActionRun{ID: 7, Host: host, ActionID: id, Label: "Restart web", Project: "afraz-prod", Service: "web",
+	return store.ActionRun{ID: 7, Host: host, ActionID: id, Label: "Restart web", Project: "myapp-prod", Service: "web",
 		Kind: "restart", Actor: actor, State: store.RunRunning, StartedAt: time.Now().UTC()}, nil
 }
 
 func TestActionsListShapesAndHistory(t *testing.T) {
 	svc := &fakeActionSvc{catalog: []actions.HostActions{
-		{Host: "risweb", Available: true, Actions: []agentapi.Action{webAction, {ID: "afraz-search-reindex", Label: "Reindex", Project: "afraz-prod", Service: "web", Kind: agentapi.ActionExec, Command: "python manage.py search_reindex", Confirm: "Run it."}}},
-		{Host: "risdb"}, // up, no actions: not shown
+		{Host: "web", Available: true, Actions: []agentapi.Action{webAction, {ID: "app-search-reindex", Label: "Reindex", Project: "myapp-prod", Service: "web", Kind: agentapi.ActionExec, Command: "python manage.py search_reindex", Confirm: "Run it."}}},
+		{Host: "db"}, // up, no actions: not shown
 		{Host: "other", Err: errors.New("connection refused")},
 	}}
 	e := actionEnv(t, svc)
 	ctx := context.Background()
-	id, _ := e.store.CreateActionRun(ctx, store.ActionRun{Host: "risweb", ActionID: "afraz-search-reindex", Label: "Reindex", Project: "afraz-prod",
+	id, _ := e.store.CreateActionRun(ctx, store.ActionRun{Host: "web", ActionID: "app-search-reindex", Label: "Reindex", Project: "myapp-prod",
 		Service: "web", Kind: "exec", Actor: "admin", AgentRun: "a1", StartedAt: e.now})
 	done, _ := e.store.GetActionRun(ctx, id)
 	done.State, done.Output, done.FinishedAt = store.RunOK, "SECRET-OUTPUT", e.now.Add(4*time.Second)
 	_ = e.store.UpdateActionRun(ctx, done)
-	rid, _ := e.store.CreateActionRun(ctx, store.ActionRun{Host: "risweb", ActionID: "afraz-restart-web", Label: "Restart web", Project: "afraz-prod",
+	rid, _ := e.store.CreateActionRun(ctx, store.ActionRun{Host: "web", ActionID: "app-restart-web", Label: "Restart web", Project: "myapp-prod",
 		Service: "web", Kind: "restart", Actor: "admin", AgentRun: "a2", StartedAt: e.now.Add(time.Minute)})
 
 	raw, _ := io.ReadAll(e.get("/api/actions").Body)
@@ -70,7 +70,7 @@ func TestActionsListShapesAndHistory(t *testing.T) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Hosts) != 2 || r.Hosts[0].Host != "risweb" || !r.Hosts[0].Reachable || len(r.Hosts[0].Actions) != 2 {
+	if len(r.Hosts) != 2 || r.Hosts[0].Host != "web" || !r.Hosts[0].Reachable || len(r.Hosts[0].Actions) != 2 {
 		t.Fatalf("hosts = %+v", r.Hosts)
 	}
 	if h := r.Hosts[1]; h.Host != "other" || h.Reachable || h.Actions == nil || len(h.Actions) != 0 {
@@ -94,7 +94,7 @@ func TestActionsListWithoutServiceIsEmptyArrays(t *testing.T) {
 	if strings.TrimSpace(string(raw)) != `{"hosts":[],"runs":[]}` {
 		t.Errorf("body = %s", raw)
 	}
-	if resp := e.do("POST", "/api/actions/risweb/afraz-restart-web/run", ""); resp.StatusCode != http.StatusNotFound {
+	if resp := e.do("POST", "/api/actions/web/app-restart-web/run", ""); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("start without a service = %d", resp.StatusCode)
 	}
 }
@@ -102,7 +102,7 @@ func TestActionsListWithoutServiceIsEmptyArrays(t *testing.T) {
 func TestActionStartPassesOnlyHostIDAndActor(t *testing.T) {
 	svc := &fakeActionSvc{start: okStart}
 	e := actionEnv(t, svc)
-	resp := e.do("POST", "/api/actions/risweb/afraz-restart-web/run", "")
+	resp := e.do("POST", "/api/actions/web/app-restart-web/run", "")
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
@@ -111,7 +111,7 @@ func TestActionStartPassesOnlyHostIDAndActor(t *testing.T) {
 	if v.ID != 7 || v.Actor != "admin" || v.State != store.RunRunning || v.Output != "" {
 		t.Errorf("view = %+v", v)
 	}
-	if len(svc.got) != 1 || svc.got[0] != [3]string{"risweb", "afraz-restart-web", "admin"} {
+	if len(svc.got) != 1 || svc.got[0] != [3]string{"web", "app-restart-web", "admin"} {
 		t.Errorf("service got %v", svc.got)
 	}
 }
@@ -119,7 +119,7 @@ func TestActionStartPassesOnlyHostIDAndActor(t *testing.T) {
 func TestActionStartNeedsLoginAndCSRFAndPOST(t *testing.T) {
 	svc := &fakeActionSvc{start: okStart}
 	e := actionEnv(t, svc)
-	const p = "/api/actions/risweb/afraz-restart-web/run"
+	const p = "/api/actions/web/app-restart-web/run"
 	if got := e.do("POST", p, "", noAuth).StatusCode; got != http.StatusUnauthorized {
 		t.Errorf("no session = %d", got)
 	}
@@ -156,7 +156,7 @@ func TestActionStartErrorMapping(t *testing.T) {
 	} {
 		svc := &fakeActionSvc{start: func(string, string, string) (store.ActionRun, error) { return store.ActionRun{}, c.err }}
 		e := actionEnv(t, svc)
-		resp := e.do("POST", "/api/actions/risweb/x/run", "")
+		resp := e.do("POST", "/api/actions/web/x/run", "")
 		body, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode != c.want || !strings.Contains(string(body), `"`+c.code+`"`) || strings.Contains(string(body), "secret detail") {
 			t.Errorf("%s: %d %s", name, resp.StatusCode, body)
@@ -167,7 +167,7 @@ func TestActionStartErrorMapping(t *testing.T) {
 func TestActionRunDetailCarriesOutput(t *testing.T) {
 	e := actionEnv(t, &fakeActionSvc{})
 	ctx := context.Background()
-	id, _ := e.store.CreateActionRun(ctx, store.ActionRun{Host: "risweb", ActionID: "a", Label: "A", Project: "p", Service: "s", Kind: "exec",
+	id, _ := e.store.CreateActionRun(ctx, store.ActionRun{Host: "web", ActionID: "a", Label: "A", Project: "p", Service: "s", Kind: "exec",
 		Actor: "admin", AgentRun: "r", StartedAt: e.now})
 	r, _ := e.store.GetActionRun(ctx, id)
 	r.State, r.ExitCode, r.Output, r.FinishedAt = store.RunFailed, 2, "line 1\nline 2\n", e.now.Add(time.Second)

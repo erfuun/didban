@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"didban/internal/agentapi"
 	"didban/internal/hub/collect"
 	"didban/internal/hub/store"
 )
@@ -91,7 +90,7 @@ func backupSummary(h collect.HostState, now time.Time) (line string, red, ok boo
 	var failed []string
 	haveUnits := false
 	for _, u := range h.Units {
-		if u.Kind != "service" || !agentapi.IsBackupUnit(u.Name) {
+		if u.Kind != "service" || !u.Backup {
 			continue
 		}
 		haveUnits = true

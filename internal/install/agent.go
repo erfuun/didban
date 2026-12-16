@@ -76,7 +76,7 @@ func (s *Sys) InstallAgent(bundlePath string) error {
 
 	unitFile := "didban-agent.service"
 	if isDB {
-		unitFile = "didban-agent-risdb.service"
+		unitFile = "didban-agent-db.service"
 	}
 	unit, err := readEmbedded(unitFile)
 	if err != nil {

@@ -46,7 +46,7 @@ test("event keys are stable per event and unique", () => {
 test("download name is sanitized", () => {
   const n = downloadName(
     {
-      host: "Ris Web/../x",
+      host: "App Host/../x",
       project: "my app",
       services: [],
       levels: [],

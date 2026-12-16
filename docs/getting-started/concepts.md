@@ -7,7 +7,7 @@ Didban is **one Go binary with two modes**, plus Loki.
 ```text
                  browser on the LAN
                         │  https://<hub>:8443
-┌───────────────────── risweb ─────────────────────────────┐
+┌───────────────────── web ─────────────────────────────┐
 │  hub (container)                         Loki (container)│
 │   UI + API + live tail · login · SQLite ───▶ log storage │
 │   log assembler · error grouper                          │
@@ -16,7 +16,7 @@ Didban is **one Go binary with two modes**, plus Loki.
 │   agent (systemd) : Docker · /proc · systemd · checks    │
 └────────┼─────────────────────────────────────────────────┘
          │ mutual TLS
-┌────────▼──────────── risdb ──────────────────────────────┐
+┌────────▼──────────── db ──────────────────────────────┐
 │  agent (systemd, built without command execution)        │
 │  /proc · systemd units · journald · PostgreSQL statistics│
 └──────────────────────────────────────────────────────────┘
@@ -53,14 +53,14 @@ hub starts.
 
 App
 :   A Docker Compose *project*, labelled in the hub config (`apps`), for
-    example `afraz-prod` shown as **Afraz**.
+    example `myapp-prod` shown as **MyApp**.
 
 Service
 :   One service of a Compose project, such as `web` or `celery-worker`.
     Running containers of the same service are shown as one.
 
 Host
-:   A machine with an agent, such as `risweb` or `risdb`.
+:   A machine with an agent, such as `web` or `db`.
 
 Unit
 :   A systemd unit that an agent reports (`units` in the agent config). Used

@@ -221,7 +221,7 @@ func TestThresholds(t *testing.T) {
 		t.Errorf("defaults = %+v", th)
 	}
 	th := alert.DefaultThresholds()
-	th.DiskPercent, th.IgnoreServices = 90, []string{"afraz-prod/migrate"}
+	th.DiskPercent, th.IgnoreServices = 90, []string{"myapp-prod/migrate"}
 	if err := s.SaveThresholds(ctx, th); err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ func writeFile(t *testing.T, body string) string {
 }
 
 const hubBase = `{
-  "listen": "192.168.51.33:8443",
+  "listen": "192.0.2.10:8443",
   "data_dir": "/var/lib/didban",
   "loki_url": "http://127.0.0.1:3100",
   "web_tls": {"cert": "/c.pem", "key": "/k.pem"},
@@ -30,14 +30,14 @@ const hubBase = `{
 func hubJSON(agents string) string { return strings.Replace(hubBase, "%s", agents, 1) }
 
 func TestLoadHubAppliesDefaults(t *testing.T) {
-	h, err := LoadHub(writeFile(t, hubJSON(`{"name":"web-1","address":"tcp:10.0.200.42:45880"}`)))
+	h, err := LoadHub(writeFile(t, hubJSON(`{"name":"web-1","address":"tcp:198.51.100.20:45880"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(h.AppRoots, []string{"/app/"}) {
 		t.Errorf("AppRoots = %v", h.AppRoots)
 	}
-	if !reflect.DeepEqual(h.GroupAccess500, []string{"scholaratlas-prod"}) {
+	if len(h.GroupAccess500) != 0 {
 		t.Errorf("GroupAccess500 = %v", h.GroupAccess500)
 	}
 	if time.Duration(h.InitialBackfill) != time.Hour {
@@ -87,7 +87,7 @@ func TestLoadHubRejectsUnknownField(t *testing.T) {
 
 const agentOK = `{
   "name": "web-1",
-  "listen": "tcp:10.0.200.42:45880",
+  "listen": "tcp:198.51.100.20:45880",
   "docker": true,
   "tls": {"ca": "/ca.pem", "cert": "/c.pem", "key": "/k.pem"}
 }`
@@ -116,7 +116,7 @@ func TestParseAddress(t *testing.T) {
 		bad               bool
 	}{
 		{in: "unix:/run/didban/agent.sock", network: "unix", addr: "/run/didban/agent.sock"},
-		{in: "tcp:10.0.200.42:45880", network: "tcp", addr: "10.0.200.42:45880"},
+		{in: "tcp:198.51.100.20:45880", network: "tcp", addr: "198.51.100.20:45880"},
 		{in: "unix:rel", bad: true},
 		{in: "tcp:nohostport", bad: true},
 		{in: "http://x", bad: true},
@@ -150,15 +150,19 @@ func TestLoadAgentChecksValidation(t *testing.T) {
 	with := func(checks string) string {
 		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "checks": `+checks+`,`, 1)
 	}
-	a, err := LoadAgent(writeFile(t, with(`{"http": true, "systemd": true, "exec": true,
-		"rabbitmq": {"url": "http://127.0.0.1:15672", "user": "m", "password_file": "/etc/didban/rmq"}}`)))
+	a, err := LoadAgent(writeFile(t, with(`{
+		"http": [{"id": "app-http", "label": "App", "url": "https://app.example.com/health"}],
+		"systemd": true,
+		"exec": [{"id": "app-check", "label": "Check", "project": "myapp", "service": "web", "argv": ["true"]}],
+		"rabbitmq": {"url": "http://127.0.0.1:15672", "user": "m", "password_file": "/etc/didban/rmq"}
+	}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.Checks.HTTP || !a.Checks.Systemd || !a.Checks.Exec || a.Checks.RabbitMQ == nil || !a.Checks.Any() {
+	if len(a.Checks.HTTP) != 1 || !a.Checks.Systemd || len(a.Checks.Exec) != 1 || a.Checks.RabbitMQ == nil || a.Checks.RabbitMQ.ID != "rabbitmq-queues" || !a.Checks.Any() {
 		t.Errorf("checks = %+v", a.Checks)
 	}
-	noDocker := strings.Replace(with(`{"exec": true}`), `"docker": true`, `"docker": false`, 1)
+	noDocker := strings.Replace(with(`{"exec": [{"id": "c", "label": "C", "project": "p", "service": "s", "argv": ["true"]}]}`), `"docker": true`, `"docker": false`, 1)
 	if _, err := LoadAgent(writeFile(t, noDocker)); err == nil || !strings.Contains(err.Error(), "checks.exec") {
 		t.Errorf("exec without docker: %v", err)
 	}
@@ -168,13 +172,16 @@ func TestLoadAgentChecksValidation(t *testing.T) {
 	if _, err := LoadAgent(writeFile(t, with(`{"shell": true}`))); err == nil {
 		t.Error("unknown check capability must be rejected")
 	}
+	if _, err := LoadAgent(writeFile(t, with(`{"http": [{"id": "a", "label": "A", "url": "ftp://bad"}]}`))); err == nil {
+		t.Error("non-http URL must be rejected")
+	}
 }
 
 func TestLoadAgentUnitPatterns(t *testing.T) {
 	with := func(units string) string {
 		return strings.Replace(agentOK, `"docker": true,`, `"docker": true, "units": `+units+`,`, 1)
 	}
-	a, err := LoadAgent(writeFile(t, with(`["postgresql@16-main.service", "afraz-backup-*", "afraz-pgbackrest-?.timer"]`)))
+	a, err := LoadAgent(writeFile(t, with(`["postgresql@16-main.service", "backup-*", "pgbackrest-?.timer"]`)))
 	if err != nil || len(a.Units) != 3 {
 		t.Fatalf("units = %v, %v", a.Units, err)
 	}
@@ -225,8 +232,8 @@ func TestLoadAgentChecksPostgresNeedsBlock(t *testing.T) {
 	if _, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true}`))); err == nil || !strings.Contains(err.Error(), "checks.postgres needs") {
 		t.Errorf("err = %v", err)
 	}
-	a, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true, "backups": true}, "postgres": {}`)))
-	if err != nil || !a.Checks.Postgres || !a.Checks.Backups || !a.Checks.Any() {
+	a, err := LoadAgent(writeFile(t, with(`"checks": {"postgres": true, "backups": ["backup-*"]}, "postgres": {}`)))
+	if err != nil || !a.Checks.Postgres || len(a.Checks.Backups) != 1 || !a.Checks.Any() {
 		t.Errorf("a = %+v, err = %v", a.Checks, err)
 	}
 }
@@ -239,16 +246,16 @@ func TestLoadHubAlertSettings(t *testing.T) {
 	if h.PublicURL != "" || h.Timezone != "UTC" || h.HeartbeatAt != "08:00" || h.HeartbeatOffset() != 8*time.Hour || h.Location() != time.UTC {
 		t.Errorf("defaults = %+v", h)
 	}
-	body := strings.Replace(hubJSON(""), `"agents": []`, `"public_url": "https://192.168.51.33:8443/", "timezone": "Asia/Tehran", "heartbeat_at": "07:45", "agents": []`, 1)
+	body := strings.Replace(hubJSON(""), `"agents": []`, `"public_url": "https://192.0.2.10:8443/", "timezone": "Europe/Berlin", "heartbeat_at": "07:45", "agents": []`, 1)
 	h, err = LoadHub(writeFile(t, body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.HeartbeatOffset() != 7*time.Hour+45*time.Minute || h.Location().String() != "Asia/Tehran" {
+	if h.HeartbeatOffset() != 7*time.Hour+45*time.Minute || h.Location().String() != "Europe/Berlin" {
 		t.Errorf("hub = %+v", h)
 	}
 	for field, bad := range map[string]string{
-		"public_url":   `"public_url": "http://192.168.51.33:8443"`,
+		"public_url":   `"public_url": "http://192.0.2.10:8443"`,
 		"public_url2":  `"public_url": "https://x/ui"`,
 		"public_url3":  `"public_url": "https://user:pw@x"`,
 		"timezone":     `"timezone": "Mars/Base"`,
@@ -264,15 +271,19 @@ func TestLoadHubAlertSettings(t *testing.T) {
 
 func TestLoadAgentActions(t *testing.T) {
 	a, err := LoadAgent(writeFile(t, agentOK))
-	if err != nil || a.Actions {
-		t.Fatalf("actions must default to off: %v, %v", a.Actions, err)
+	if err != nil || len(a.Actions) != 0 {
+		t.Fatalf("actions must default to empty: %v, %v", a.Actions, err)
 	}
-	on := strings.Replace(agentOK, `"docker": true,`, `"docker": true, "actions": true,`, 1)
-	if a, err = LoadAgent(writeFile(t, on)); err != nil || !a.Actions {
+	on := strings.Replace(agentOK, `"docker": true,`, `"docker": true, "actions": [{"id": "restart-web", "label": "Restart web", "project": "myapp", "service": "web", "kind": "restart"}],`, 1)
+	if a, err = LoadAgent(writeFile(t, on)); err != nil || len(a.Actions) != 1 {
 		t.Fatalf("actions on: %v, %v", a.Actions, err)
 	}
 	noDocker := strings.Replace(on, `"docker": true`, `"docker": false`, 1)
 	if _, err := LoadAgent(writeFile(t, noDocker)); err == nil || !strings.Contains(err.Error(), "actions needs docker") {
 		t.Errorf("actions without docker: %v", err)
+	}
+	badExec := strings.Replace(agentOK, `"docker": true,`, `"docker": true, "actions": [{"id": "x", "label": "X", "project": "p", "service": "s", "kind": "exec"}],`, 1)
+	if _, err := LoadAgent(writeFile(t, badExec)); err == nil || !strings.Contains(err.Error(), "argv") {
+		t.Errorf("exec without argv: %v", err)
 	}
 }

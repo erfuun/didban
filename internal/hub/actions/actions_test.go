@@ -119,13 +119,13 @@ func (n *notes) all() []string {
 	return append([]string(nil), n.sent...)
 }
 
-var restartWeb = agentapi.Action{ID: "afraz-restart-web", Label: "Restart web", Project: "afraz-prod", Service: "web", Kind: agentapi.ActionRestart, Confirm: "Restart afraz-prod/web."}
+var restartWeb = agentapi.Action{ID: "app-restart-web", Label: "Restart web", Project: "myapp-prod", Service: "web", Kind: agentapi.ActionRestart, Confirm: "Restart myapp-prod/web."}
 
 func setup(t *testing.T, a *fakeAgent) (*Service, *memStore, *notes) {
 	t.Helper()
 	st, n := newMem(), &notes{}
 	s := &Service{
-		Agents: map[string]Agent{"risweb": a}, Store: st, Notify: n, BaseURL: "https://didban.example/",
+		Agents: map[string]Agent{"web": a}, Store: st, Notify: n, BaseURL: "https://didban.example/",
 		FollowEvery: 5 * time.Millisecond, LostAfter: 80 * time.Millisecond,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
@@ -154,11 +154,11 @@ func waitState(t *testing.T, st *memStore, id int64, want string) store.ActionRu
 func TestStartRecordsWhoAndWhatThenFollowsToTheEndAndAnnounces(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	s, st, n := setup(t, a)
-	r, err := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin")
+	r, err := s.Start(context.Background(), "web", "app-restart-web", "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Actor != "admin" || r.Host != "risweb" || r.Label != "Restart web" || r.Project != "afraz-prod" || r.AgentRun != "agent-run-1" || r.State != store.RunRunning {
+	if r.Actor != "admin" || r.Host != "web" || r.Label != "Restart web" || r.Project != "myapp-prod" || r.AgentRun != "agent-run-1" || r.State != store.RunRunning {
 		t.Errorf("recorded = %+v", r)
 	}
 	a.set(agentapi.ActionRun{State: agentapi.RunRunning, Output: "stopping…"}, nil)
@@ -170,7 +170,7 @@ func TestStartRecordsWhoAndWhatThenFollowsToTheEndAndAnnounces(t *testing.T) {
 	}
 	waitFor(t, func() bool { return len(n.all()) == 1 })
 	msg := n.all()[0]
-	for _, want := range []string{"Restarted afraz-prod/web", "(by admin)", `href="https://didban.example/actions/1"`} {
+	for _, want := range []string{"Restarted myapp-prod/web", "(by admin)", `href="https://didban.example/actions/1"`} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
 		}
@@ -195,14 +195,14 @@ func waitFor(t *testing.T, cond func() bool) {
 func TestFailedRunIsRecordedAndAnnounced(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	s, st, n := setup(t, a)
-	a.set(agentapi.ActionRun{State: agentapi.RunFailed, ExitCode: 4, Error: "no container for afraz-prod/web", Output: "x"}, nil)
-	r, _ := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin")
+	a.set(agentapi.ActionRun{State: agentapi.RunFailed, ExitCode: 4, Error: "no container for myapp-prod/web", Output: "x"}, nil)
+	r, _ := s.Start(context.Background(), "web", "app-restart-web", "admin")
 	done := waitState(t, st, r.ID, store.RunFailed)
-	if done.ExitCode != 4 || done.Error != "no container for afraz-prod/web" {
+	if done.ExitCode != 4 || done.Error != "no container for myapp-prod/web" {
 		t.Errorf("done = %+v", done)
 	}
 	waitFor(t, func() bool { return len(n.all()) == 1 })
-	if m := n.all()[0]; !strings.Contains(m, "failed") || !strings.Contains(m, "no container for afraz-prod/web") {
+	if m := n.all()[0]; !strings.Contains(m, "failed") || !strings.Contains(m, "no container for myapp-prod/web") {
 		t.Errorf("message = %q", m)
 	}
 }
@@ -210,12 +210,12 @@ func TestFailedRunIsRecordedAndAnnounced(t *testing.T) {
 func TestStartRefusesWhatTheAgentDoesNotList(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	s, st, _ := setup(t, a)
-	for _, id := range []string{"", "rm -rf", "afraz-restart-web ", "AFRAZ-RESTART-WEB"} {
-		if _, err := s.Start(context.Background(), "risweb", id, "admin"); !errors.Is(err, ErrUnknown) {
+	for _, id := range []string{"", "rm -rf", "app-restart-web ", "APP-RESTART-WEB"} {
+		if _, err := s.Start(context.Background(), "web", id, "admin"); !errors.Is(err, ErrUnknown) {
 			t.Errorf("Start(%q) = %v", id, err)
 		}
 	}
-	if _, err := s.Start(context.Background(), "nope", "afraz-restart-web", "admin"); !errors.Is(err, ErrUnknownHost) {
+	if _, err := s.Start(context.Background(), "nope", "app-restart-web", "admin"); !errors.Is(err, ErrUnknownHost) {
 		t.Errorf("unknown host = %v", err)
 	}
 	if len(a.started) != 0 || len(st.rows) != 0 {
@@ -227,15 +227,15 @@ func TestStartMapsAgentAnswers(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	s, st, _ := setup(t, a)
 	a.startErr = &agentapi.Error{Status: 409, Message: "busy"}
-	if _, err := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin"); !errors.Is(err, ErrBusy) {
+	if _, err := s.Start(context.Background(), "web", "app-restart-web", "admin"); !errors.Is(err, ErrBusy) {
 		t.Errorf("409 = %v", err)
 	}
 	a.startErr = errors.New("connection refused")
-	if _, err := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin"); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.Start(context.Background(), "web", "app-restart-web", "admin"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("down = %v", err)
 	}
 	a.startErr, a.listErr = nil, &agentapi.Error{Status: 404, Message: "not found"}
-	if _, err := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin"); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.Start(context.Background(), "web", "app-restart-web", "admin"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("no actions = %v", err)
 	}
 	if len(st.rows) != 0 {
@@ -247,7 +247,7 @@ func TestRunIsLostWhenTheAgentStaysAwayOrForgetsIt(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	s, st, n := setup(t, a)
 	a.set(agentapi.ActionRun{}, errors.New("connection refused"))
-	r, _ := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin")
+	r, _ := s.Start(context.Background(), "web", "app-restart-web", "admin")
 	lost := waitState(t, st, r.ID, store.RunLost)
 	if lost.Error == "" || lost.FinishedAt.IsZero() {
 		t.Errorf("lost = %+v", lost)
@@ -258,17 +258,17 @@ func TestRunIsLostWhenTheAgentStaysAwayOrForgetsIt(t *testing.T) {
 	}
 
 	a.set(agentapi.ActionRun{}, &agentapi.Error{Status: 404, Message: "unknown run"})
-	r2, _ := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin")
+	r2, _ := s.Start(context.Background(), "web", "app-restart-web", "admin")
 	waitState(t, st, r2.ID, store.RunLost)
 }
 
 func TestResumeFollowsRunsLeftOpenByARestart(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	st, n := newMem(), &notes{}
-	id, _ := st.CreateActionRun(context.Background(), store.ActionRun{Host: "risweb", ActionID: "afraz-restart-web", Label: "Restart web",
-		Project: "afraz-prod", Service: "web", Kind: agentapi.ActionRestart, Actor: "admin", AgentRun: "old", StartedAt: time.Now()})
+	id, _ := st.CreateActionRun(context.Background(), store.ActionRun{Host: "web", ActionID: "app-restart-web", Label: "Restart web",
+		Project: "myapp-prod", Service: "web", Kind: agentapi.ActionRestart, Actor: "admin", AgentRun: "old", StartedAt: time.Now()})
 	a.set(agentapi.ActionRun{State: agentapi.RunOK, Output: "finished while the hub was down"}, nil)
-	s := &Service{Agents: map[string]Agent{"risweb": a}, Store: st, Notify: n, FollowEvery: 5 * time.Millisecond,
+	s := &Service{Agents: map[string]Agent{"web": a}, Store: st, Notify: n, FollowEvery: 5 * time.Millisecond,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() { cancel(); s.Wait() }()
@@ -284,12 +284,12 @@ func TestResumeFollowsRunsLeftOpenByARestart(t *testing.T) {
 func TestShutdownLeavesTheRunOpenForResume(t *testing.T) {
 	a := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	st := newMem()
-	s := &Service{Agents: map[string]Agent{"risweb": a}, Store: st, FollowEvery: 5 * time.Millisecond, LostAfter: time.Hour,
+	s := &Service{Agents: map[string]Agent{"web": a}, Store: st, FollowEvery: 5 * time.Millisecond, LostAfter: time.Hour,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	ctx, cancel := context.WithCancel(context.Background())
 	_ = s.Resume(ctx)
 	a.set(agentapi.ActionRun{State: agentapi.RunRunning}, nil)
-	r, _ := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin")
+	r, _ := s.Start(context.Background(), "web", "app-restart-web", "admin")
 	cancel()
 	s.Wait()
 	if got, _ := st.GetActionRun(context.Background(), r.ID); got.State != store.RunRunning {
@@ -302,7 +302,7 @@ func TestMissingTelegramDoesNotBreakAnything(t *testing.T) {
 	s, st, n := setup(t, a)
 	n.err = alert.ErrNotConfigured
 	a.set(agentapi.ActionRun{State: agentapi.RunOK}, nil)
-	r, _ := s.Start(context.Background(), "risweb", "afraz-restart-web", "admin")
+	r, _ := s.Start(context.Background(), "web", "app-restart-web", "admin")
 	waitState(t, st, r.ID, store.RunOK)
 }
 
@@ -310,21 +310,21 @@ func TestCatalog(t *testing.T) {
 	up := &fakeAgent{list: []agentapi.Action{restartWeb}}
 	none := &fakeAgent{listErr: &agentapi.Error{Status: 404, Message: "not found"}}
 	down := &fakeAgent{listErr: errors.New("connection refused")}
-	s := &Service{Agents: map[string]Agent{"risweb": up, "risdb": none, "third": down}}
-	got := s.Catalog(context.Background(), []string{"risweb", "risdb", "third", "ghost"})
+	s := &Service{Agents: map[string]Agent{"web": up, "db": none, "third": down}}
+	got := s.Catalog(context.Background(), []string{"web", "db", "third", "ghost"})
 	if len(got) != 4 || !got[0].Available || len(got[0].Actions) != 1 || got[0].Err != nil {
-		t.Errorf("risweb = %+v", got[0])
+		t.Errorf("web = %+v", got[0])
 	}
 	if got[1].Available || got[1].Err != nil {
-		t.Errorf("risdb (no actions) = %+v", got[1])
+		t.Errorf("db (no actions) = %+v", got[1])
 	}
 	if got[2].Available || got[2].Err != nil {
 		t.Errorf("third (down, never offered actions) = %+v", got[2])
 	}
 	// Once a host has offered actions, being down is worth reporting.
-	s.Agents["risweb"] = &fakeAgent{listErr: errors.New("connection refused")}
-	if again := s.Catalog(context.Background(), []string{"risweb"}); again[0].Err == nil || again[0].Available {
-		t.Errorf("risweb (down after offering) = %+v", again[0])
+	s.Agents["web"] = &fakeAgent{listErr: errors.New("connection refused")}
+	if again := s.Catalog(context.Background(), []string{"web"}); again[0].Err == nil || again[0].Available {
+		t.Errorf("web (down after offering) = %+v", again[0])
 	}
 	if got[3].Available || got[3].Err != nil || got[3].Host != "ghost" {
 		t.Errorf("ghost = %+v", got[3])
@@ -332,7 +332,7 @@ func TestCatalog(t *testing.T) {
 }
 
 func TestMessageEscapesAndSummarisesWithoutOutput(t *testing.T) {
-	r := store.ActionRun{ID: 9, Label: "Rebuild <b>search</b>", Project: "afraz-prod", Service: "web", Kind: agentapi.ActionExec,
+	r := store.ActionRun{ID: 9, Label: "Rebuild <b>search</b>", Project: "myapp-prod", Service: "web", Kind: agentapi.ActionExec,
 		Actor: "admin", State: store.RunFailed, ExitCode: 1, Output: "TRACEBACK secret", StartedAt: at0, FinishedAt: at0.Add(5 * time.Second)}
 	m := Message(r, "")
 	if strings.Contains(m, "<b>search</b>") || strings.Contains(m, "TRACEBACK") || !strings.Contains(m, "exit 1") || strings.Contains(m, "href") {

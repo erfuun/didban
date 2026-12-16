@@ -13,12 +13,12 @@ Grafana/Prometheus stack instead of replacing it.
 - **Performance**: p50, p95 and p99 response times and availability of every
   check, and how busy each host was, over 1 hour to 30 days.
 - **Databases**: PostgreSQL statistics, systemd unit states and backup checks
-  from the `risdb` agent, with journald logs of service units.
+  from database-host agents, with journald logs of service units.
 - **Alerts**: twelve rules with editable thresholds, sent to Telegram once on
   firing and once on recovery, with mutes, history and a daily summary.
-- **Actions**: a fixed list of named actions (restart a service, rebuild the
-  search index) run from the UI with a confirmation. Off unless the agent
-  config enables them.
+- **Actions**: named actions configured in `agent.json` (restart a service, run
+  a maintenance command) run from the UI with a confirmation. Off unless the
+  agent config defines them.
 
 ## Documentation
 
@@ -57,7 +57,7 @@ Production install is one command (see
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh \
-  | sudo sh -s -- hub --hub-ip 192.168.51.33 --db risdb=10.0.200.42
+  | sudo sh -s -- hub --hub-ip 192.0.2.10 --db db=198.51.100.20
 ```
 
  The latest release is
@@ -85,7 +85,7 @@ Actions. Preview it locally with `python3 -m http.server -d site`.
 
 ## Status
 
-M1 (agent, hub, logs, errors), M2 (risweb checks), M3 (the `risdb` agent,
+M1 (agent, hub, logs, errors), M2 (background checks), M3 (database-host agent,
 PostgreSQL, backups and journald logs), M4 (Telegram alerts) and M5 (named
 actions) are done; known gaps are listed in
 [docs/development.md](docs/development.md).

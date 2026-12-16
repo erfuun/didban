@@ -54,7 +54,7 @@ type Engine struct {
 	Eval       *Evaluator
 	Now        func() time.Time
 	Thresholds func() Thresholds
-	// BaseURL is where links in messages point, e.g. https://192.168.51.33:8443.
+	// BaseURL is where links in messages point, e.g. https://192.0.2.10:8443.
 	BaseURL string
 	Log     *slog.Logger
 

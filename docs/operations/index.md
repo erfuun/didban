@@ -5,14 +5,14 @@ Everything you need to install, run and look after Didban on real hosts.
 !!! info "Who this is for"
     The administrator of the hosts. The steps assume `sudo`, Docker with
     Compose and systemd. The examples use the hosts of the first deployment:
-    `risweb` (application host, `192.168.51.33`) and `risdb` (database host,
-    `10.0.200.42`). Replace names and addresses with yours.
+    `web` (application host, `192.0.2.10`) and `db` (database host,
+    `198.51.100.20`). Replace names and addresses with yours.
 
 ## Order of work
 
-1. [**Install on risweb**](install.md): service user, binary, certificates,
+1. [**Install the hub**](install.md): service user, binary, certificates,
    agent, hub and Loki, password.
-2. [**Add risdb**](add-risdb.md): the PostgreSQL host's own agent (optional).
+2. [**Add a database host**](add-db.md): the PostgreSQL host's own agent (optional).
 3. [**Telegram alerts**](telegram.md): bot, chat, links, test message.
 4. [**Checks**](checks.md): switch the background probes on, create the
    RabbitMQ account.
@@ -32,7 +32,7 @@ Everything you need to install, run and look after Didban on real hosts.
 | host | `didban-agent.service` | systemd, user `didban` |
 | host | `/etc/didban/` | config and certificates |
 | host | `/run/didban/agent.sock` | the agent's unix socket |
-| container | `hub` (published on `192.168.51.33:8443`) | uid 65532 |
+| container | `hub` (published on `192.0.2.10:8443`) | uid 65532 |
 | container | `loki` (no published port) | Loki's own user |
 | volumes | hub data (SQLite) and Loki data | Docker named volumes |
 

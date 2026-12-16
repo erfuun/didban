@@ -1,14 +1,34 @@
 {
-  "name": "risweb",
+  "name": "web",
   "listen": "unix:/run/didban/agent.sock",
   "proc_root": "/proc",
   "docker": true,
-  "actions": false,
+  "actions": [],
   "checks": {
-    "http": true,
+    "http": [
+      {
+        "id": "app-http",
+        "label": "App health",
+        "project": "myapp",
+        "service": "web",
+        "url": "https://app.example.com/health/",
+        "dial_addr": "127.0.0.1:443"
+      }
+    ],
     "systemd": true,
-    "exec": true,
+    "exec": [
+      {
+        "id": "app-worker",
+        "label": "App worker",
+        "project": "myapp",
+        "service": "worker",
+        "argv": ["python", "manage.py", "check"]
+      }
+    ],
     "rabbitmq": {
+      "id": "app-queues",
+      "label": "App queues",
+      "project": "myapp",
       "url": "http://127.0.0.1:15672",
       "user": "monitoring",
       "password_file": "/etc/didban/rabbitmq.pass"
@@ -16,7 +36,7 @@
   },
   "tls": {
     "ca": "/etc/didban/ca.crt",
-    "cert": "/etc/didban/agent-risweb.crt",
-    "key": "/etc/didban/agent-risweb.key"
+    "cert": "/etc/didban/agent-web.crt",
+    "key": "/etc/didban/agent-web.key"
   }
 }

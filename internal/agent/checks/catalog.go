@@ -9,25 +9,16 @@ import (
 	"didban/internal/config"
 )
 
-// The risweb checks of design spec §7.4. They are fixed here, not configured:
-// the config only switches a capability on or off.
 const (
-	afrazProject   = "afraz-prod"
-	scholarProject = "scholaratlas-prod"
-
-	afrazHealthURL    = "https://ris.ui.ac.ir/health/"
-	afrazHealthDial   = "127.0.0.1:443"
-	scholarHealthURL  = "http://127.0.0.1:8001/health/"
-	probeTimeout      = 20 * time.Second
-	execTimeout       = 60 * time.Second
-	rabbitTimeout     = 15 * time.Second
-	systemdTimeout    = 15 * time.Second
-	everyMinute       = time.Minute
-	asyncInterval     = 5 * time.Minute
-	searchInterval    = 15 * time.Minute
-	pgInterval        = 30 * time.Second
-	backupInterval    = 5 * time.Minute
-	rabbitLabelSuffix = " queues"
+	probeTimeout     = 20 * time.Second
+	execTimeout      = 60 * time.Second
+	rabbitTimeout    = 15 * time.Second
+	systemdTimeout   = 15 * time.Second
+	defaultHTTPInt   = time.Minute
+	defaultExecInt   = 5 * time.Minute
+	defaultRabbitInt = time.Minute
+	pgInterval       = 30 * time.Second
+	backupInterval   = 5 * time.Minute
 )
 
 // Deps are the host facilities the checks use. A capability that is switched
@@ -37,33 +28,42 @@ type Deps struct {
 	Units UnitSource
 	// PGPing connects to PostgreSQL and runs SELECT 1.
 	PGPing func(ctx context.Context) error
-	// BackupUnits lists the units matching BackupPatterns.
+	// BackupUnits lists the units matching cfg.Backups.
 	BackupUnits UnitLister
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
 
+func intervalOr(d config.Duration, fallback time.Duration) time.Duration {
+	if d > 0 {
+		return time.Duration(d)
+	}
+	return fallback
+}
+
 // Catalog returns the checks that cfg enables.
 func Catalog(cfg config.Checks, d Deps) ([]Check, error) {
 	var out []Check
-	if cfg.HTTP {
-		out = append(out,
-			Check{
-				ID: "afraz-http", Label: "Afraz health", Project: afrazProject, Service: "web",
-				Interval: everyMinute, Timeout: probeTimeout,
-				Run: HTTPProbe{URL: afrazHealthURL, DialAddr: afrazHealthDial}.Check,
-			},
-			Check{
-				ID: "scholaratlas-http", Label: "ScholarAtlas health", Project: scholarProject, Service: "web",
-				Interval: everyMinute, Timeout: probeTimeout,
-				Run: HTTPProbe{URL: scholarHealthURL}.Check,
-			})
+	for _, h := range cfg.HTTP {
+		probe := HTTPProbe{URL: h.URL, DialAddr: h.DialAddr}
+		out = append(out, Check{
+			ID: h.ID, Label: h.Label, Project: h.Project, Service: h.Service,
+			Interval: intervalOr(h.Interval, defaultHTTPInt), Timeout: probeTimeout,
+			Run: probe.Check,
+		})
 	}
 	if r := cfg.RabbitMQ; r != nil {
 		p := RabbitProbe{URL: r.URL, User: r.User, PasswordFile: r.PasswordFile, Client: &http.Client{}}
+		id, label := r.ID, r.Label
+		if id == "" {
+			id = "rabbitmq-queues"
+		}
+		if label == "" {
+			label = "RabbitMQ queues"
+		}
 		out = append(out, Check{
-			ID: "scholaratlas-queues", Label: "ScholarAtlas" + rabbitLabelSuffix, Project: scholarProject,
-			Interval: everyMinute, Timeout: rabbitTimeout, Run: p.Check,
+			ID: id, Label: label, Project: r.Project,
+			Interval: intervalOr(r.Interval, defaultRabbitInt), Timeout: rabbitTimeout, Run: p.Check,
 		})
 	}
 	if cfg.Systemd {
@@ -72,7 +72,7 @@ func Catalog(cfg config.Checks, d Deps) ([]Check, error) {
 		}
 		out = append(out, Check{
 			ID: "deploy-runner", Label: "Deploy runner",
-			Interval: everyMinute, Timeout: systemdTimeout, Run: RunnerUnits(d.Units, RunnerUnitsPattern),
+			Interval: defaultHTTPInt, Timeout: systemdTimeout, Run: RunnerUnits(d.Units, RunnerUnitsPattern),
 		})
 	}
 	if cfg.Postgres {
@@ -84,7 +84,7 @@ func Catalog(cfg config.Checks, d Deps) ([]Check, error) {
 			Interval: pgInterval, Timeout: probeTimeout, Run: PostgresUp(d.PGPing),
 		})
 	}
-	if cfg.Backups {
+	if len(cfg.Backups) > 0 {
 		if d.BackupUnits == nil {
 			return nil, errors.New("checks.backups is on but no systemd source is available")
 		}
@@ -94,24 +94,20 @@ func Catalog(cfg config.Checks, d Deps) ([]Check, error) {
 		}
 		out = append(out, Check{
 			ID: "backups", Label: "Backups",
-			Interval: backupInterval, Timeout: systemdTimeout, Run: Backups(d.BackupUnits, now),
+			Interval: backupInterval, Timeout: systemdTimeout, Run: Backups(d.BackupUnits, cfg.Backups, now),
 		})
 	}
-	if cfg.Exec {
+	if len(cfg.Exec) > 0 {
 		if d.Exec == nil {
 			return nil, errors.New("checks.exec is on but this agent cannot run commands")
 		}
-		out = append(out,
-			Check{
-				ID: "afraz-async", Label: "Afraz async", Project: afrazProject, Service: "celery-beat",
-				Interval: asyncInterval, Timeout: execTimeout,
-				Run: ExecCheck(d.Exec, afrazProject, "celery-beat", []string{"python", "manage.py", "async_status", "--check", "--ping"}),
-			},
-			Check{
-				ID: "afraz-search", Label: "Afraz search", Project: afrazProject, Service: "web",
-				Interval: searchInterval, Timeout: execTimeout,
-				Run: ExecCheck(d.Exec, afrazProject, "web", []string{"python", "manage.py", "search_status"}),
+		for _, e := range cfg.Exec {
+			out = append(out, Check{
+				ID: e.ID, Label: e.Label, Project: e.Project, Service: e.Service,
+				Interval: intervalOr(e.Interval, defaultExecInt), Timeout: execTimeout,
+				Run: ExecCheck(d.Exec, e.Project, e.Service, e.Argv),
 			})
+		}
 	}
 	return out, nil
 }

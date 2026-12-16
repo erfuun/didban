@@ -21,12 +21,12 @@ var (
 )
 
 func baseQuery() LogQuery {
-	return LogQuery{Host: "risweb", From: t0, To: t1}
+	return LogQuery{Host: "web", From: t0, To: t1}
 }
 
 func TestBuildLogQL(t *testing.T) {
 	q := baseQuery()
-	q.Project = "afraz-prod"
+	q.Project = "myapp-prod"
 	q.Services = []string{"web", "celery-worker"}
 	q.Levels = []string{"critical", "error", "error"}
 	q.Text = "org_unit"
@@ -34,20 +34,20 @@ func TestBuildLogQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{host="risweb",project="afraz-prod",service=~"web|celery-worker"} | level=~"error|critical" |= "org_unit"`
+	want := `{host="web",project="myapp-prod",service=~"web|celery-worker"} | level=~"error|critical" |= "org_unit"`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 
 	q = baseQuery()
-	q.Container = "afraz-web-1"
+	q.Container = "app-web-1"
 	q.Regex = true
 	q.Text = `err(or)?`
 	got, err = BuildLogQL(q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{host="risweb",container="afraz-web-1"} |~ "err(or)?"`; got != want {
+	if want := `{host="web",container="app-web-1"} |~ "err(or)?"`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
 }
@@ -59,7 +59,7 @@ func TestBuildLogQLEscapesText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{host="risweb"} |= "a\"b\\c"`; got != want {
+	if want := `{host="web"} |= "a\"b\\c"`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
 
@@ -68,7 +68,7 @@ func TestBuildLogQLEscapesText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{host="risweb"} |= "line1\nline2\t\x01"`; got != want {
+	if want := `{host="web"} |= "line1\nline2\t\x01"`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
 }
@@ -81,7 +81,7 @@ func TestBuildLogQLServiceRegexIsDoubleEscaped(t *testing.T) {
 		t.Fatal(err)
 	}
 	// QuoteMeta gives web\.v2; the LogQL string layer then needs \\.
-	if want := `{host="risweb",service=~"web\\.v2|api"}`; got != want {
+	if want := `{host="web",service=~"web\\.v2|api"}`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
 }
@@ -89,7 +89,7 @@ func TestBuildLogQLServiceRegexIsDoubleEscaped(t *testing.T) {
 func TestBuildLogQLRejects(t *testing.T) {
 	cases := map[string]func(*LogQuery){
 		"empty host":        func(q *LogQuery) { q.Host = "" },
-		"project spaces":    func(q *LogQuery) { q.Project = "Afraz Prod" },
+		"project spaces":    func(q *LogQuery) { q.Project = "MyApp Prod" },
 		"container quote":   func(q *LogQuery) { q.Container = `a"b` },
 		"service injection": func(q *LogQuery) { q.Services = []string{`web"} or {a=~".*`} },
 		"range 8 days":      func(q *LogQuery) { q.To = q.From.Add(8 * 24 * time.Hour) },
@@ -230,8 +230,8 @@ func lineCount(body map[string]any) int {
 func TestPusherGroupsStreamsAndSendsMeta(t *testing.T) {
 	ps := newPushServer(t, 204)
 	p := fastPusher(ps.URL, 100)
-	a := Labels{Host: "risweb", Project: "afraz-prod", Service: "web", Container: "web-1", Source: "docker"}
-	b := Labels{Host: "risweb", Project: "afraz-prod", Service: "worker", Container: "worker-1", Source: "docker"}
+	a := Labels{Host: "web", Project: "myapp-prod", Service: "web", Container: "web-1", Source: "docker"}
+	b := Labels{Host: "web", Project: "myapp-prod", Service: "worker", Container: "worker-1", Source: "docker"}
 	// Added out of time order on purpose.
 	p.Add(Entry{Labels: a, Time: t0.Add(2 * time.Second), Line: "second", Meta: map[string]string{"level": "error", "fingerprint": "fp1"}})
 	p.Add(Entry{Labels: b, Time: t0, Line: "other"})
@@ -251,7 +251,7 @@ func TestPusherGroupsStreamsAndSendsMeta(t *testing.T) {
 		labels := sm["stream"].(map[string]any)
 		vals := sm["values"].([]any)
 		if labels["service"] == "web" {
-			if labels["container"] != "web-1" || labels["source"] != "docker" || labels["host"] != "risweb" {
+			if labels["container"] != "web-1" || labels["source"] != "docker" || labels["host"] != "web" {
 				t.Fatalf("labels = %v", labels)
 			}
 			if len(vals) != 2 {
@@ -393,9 +393,9 @@ func queryServer(t *testing.T, status int, body string, seen *string) *httptest.
 }
 
 const streamsJSON = `{"status":"success","data":{"resultType":"streams","result":[
- {"stream":{"host":"risweb","project":"p","service":"web","container":"web-1","source":"docker","level":"error","fingerprint":"abc"},
+ {"stream":{"host":"web","project":"p","service":"web","container":"web-1","source":"docker","level":"error","fingerprint":"abc"},
   "values":[["1777629601000000000","boom"],["1777629603000000000","later"]]},
- {"stream":{"host":"risweb","project":"p","service":"worker","container":"w-1","source":"docker","level":"info"},
+ {"stream":{"host":"web","project":"p","service":"worker","container":"w-1","source":"docker","level":"info"},
   "values":[["1777629602000000000","middle"]]}]}}`
 
 func TestQuerierParsesStreams(t *testing.T) {
@@ -421,7 +421,7 @@ func TestQuerierParsesStreams(t *testing.T) {
 	if !res[2].Time.Equal(time.Unix(0, 1777629601000000000)) {
 		t.Fatalf("time = %v", res[2].Time)
 	}
-	for _, want := range []string{"limit=500", "direction=backward", "start=", "end=", "query=%7Bhost%3D%22risweb%22"} {
+	for _, want := range []string{"limit=500", "direction=backward", "start=", "end=", "query=%7Bhost%3D%22web%22"} {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("query string %q lacks %q", raw, want)
 		}

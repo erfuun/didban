@@ -35,7 +35,7 @@ func feed(a *Assembler, stream string, lines []string) {
 func TestAssemblerJoinsDjangoTraceback(t *testing.T) {
 	c := &collector{}
 	a := NewAssembler(c.emit, time.Second)
-	feed(a, "stdout", fixture(t, "afraz-web.log"))
+	feed(a, "stdout", fixture(t, "app-web.log"))
 	a.Flush()
 	if len(c.events) != 3 {
 		t.Fatalf("want 3 events, got %d", len(c.events))

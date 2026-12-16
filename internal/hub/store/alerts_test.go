@@ -30,13 +30,13 @@ func TestSettingsRoundTrip(t *testing.T) {
 func TestAlertStateSurvivesReopen(t *testing.T) {
 	s, path := openTemp(t)
 	ctx := context.Background()
-	a := AlertState{Key: "disk:risweb:/", Rule: "disk", Title: "risweb: / is 91% full", Link: "/hosts/risweb",
+	a := AlertState{Key: "disk:web:/", Rule: "disk", Title: "web: / is 91% full", Link: "/hosts/web",
 		Severity: "warn", Since: at0, NotifiedAt: at0.Add(time.Minute), ResolvedAt: at0.Add(2 * time.Minute), HistoryID: 7}
 	if err := s.SaveAlertState(ctx, a); err != nil {
 		t.Fatal(err)
 	}
 	b := a
-	b.Key, b.Since = "agent:risdb", at0.Add(-time.Hour)
+	b.Key, b.Since = "agent:db", at0.Add(-time.Hour)
 	if err := s.SaveAlertState(ctx, b); err != nil {
 		t.Fatal(err)
 	}
@@ -56,10 +56,10 @@ func TestAlertStateSurvivesReopen(t *testing.T) {
 	if err != nil || len(got) != 2 {
 		t.Fatalf("states = %+v, %v", got, err)
 	}
-	if got[0].Key != "agent:risdb" || got[1] != a {
+	if got[0].Key != "agent:db" || got[1] != a {
 		t.Errorf("oldest first, with the upsert applied: %+v", got)
 	}
-	if err := s2.DeleteAlertState(ctx, "agent:risdb"); err != nil {
+	if err := s2.DeleteAlertState(ctx, "agent:db"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s2.DeleteAlertState(ctx, "absent"); err != nil {
@@ -121,7 +121,7 @@ func TestMutes(t *testing.T) {
 	if err := s.SaveMute(ctx, Mute{Kind: MuteRule, Target: "disk", Until: now.Add(time.Hour), CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SaveMute(ctx, Mute{Kind: MuteAlert, Target: "check:afraz-http", UntilResolved: true, CreatedAt: now}); err != nil {
+	if err := s.SaveMute(ctx, Mute{Kind: MuteAlert, Target: "check:app-http", UntilResolved: true, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SaveMute(ctx, Mute{Kind: MuteRule, Target: "disk", Until: now.Add(24 * time.Hour), CreatedAt: now}); err != nil { // replace
@@ -139,7 +139,7 @@ func TestMutes(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != MuteAlert {
 		t.Errorf("after expiry: %+v", got)
 	}
-	if err := s.DeleteMute(ctx, MuteAlert, "check:afraz-http"); err != nil {
+	if err := s.DeleteMute(ctx, MuteAlert, "check:app-http"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.ListMutes(ctx, now); len(got) != 0 {

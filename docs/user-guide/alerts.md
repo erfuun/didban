@@ -30,7 +30,7 @@ for **1 hour**, **1 day** or **until resolved**.
 | Agent lost | the hub cannot reach an agent for 2 min |
 | PostgreSQL | down; connections at 80 % of the maximum; a transaction open 15 min |
 | Backups | a backup unit failed; no successful backup in 26 h (only when backup units exist) |
-| TLS certificate | the Afraz certificate expires within 21 days |
+| TLS certificate | the MyApp certificate expires within 21 days |
 
 All thresholds are editable in [Settings](settings.md#alert-thresholds).
 While an agent is lost, nothing else is reported for that host, because what

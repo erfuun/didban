@@ -111,8 +111,8 @@ nav:
       - Settings: user-guide/settings.md
   - Operations:
       - operations/index.md
-      - Install on risweb: operations/install.md
-      - Add risdb: operations/add-risdb.md
+      - Install the hub: operations/install.md
+      - Add a database host: operations/add-db.md
       - Telegram alerts: operations/telegram.md
       - Checks: operations/checks.md
       - Named actions: operations/actions.md

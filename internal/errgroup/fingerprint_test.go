@@ -12,7 +12,7 @@ import (
 	"didban/internal/logs"
 )
 
-var opt = Options{AppRoots: []string{"/app/"}, GroupAccess500: []string{"scholaratlas-prod"}}
+var opt = Options{AppRoots: []string{"/app/"}, GroupAccess500: []string{"analytics-prod"}}
 
 func assemble(t *testing.T, lines []string) []logs.Event {
 	t.Helper()
@@ -58,8 +58,8 @@ func mustCompute(t *testing.T, project string, ev logs.Event, o Options) Fingerp
 }
 
 func TestTracebackGroupsByAppFrame(t *testing.T) {
-	ev := fixture(t, "afraz-web.log")[1]
-	fp := mustCompute(t, "afraz-prod", ev, opt)
+	ev := fixture(t, "app-web.log")[1]
+	fp := mustCompute(t, "myapp-prod", ev, opt)
 	// The fixture's innermost application frame is the selector, not the view.
 	if want := "KeyError: 'org_unit' (apps.cartable.selectors:scope_for)"; fp.Title != want {
 		t.Fatalf("title = %q, want %q", fp.Title, want)
@@ -75,7 +75,7 @@ func TestAppFrameBeatsInnerLibraryFrame(t *testing.T) {
 		`  File "/app/apps/cartable/views.py", line 42, in inbox`,
 		`  File "/app/.venv/lib/python3.12/site-packages/django/db/utils.py", line 9, in inner`,
 		"KeyError: 'org_unit'"))
-	fp := mustCompute(t, "afraz-prod", ev, opt)
+	fp := mustCompute(t, "myapp-prod", ev, opt)
 	if want := "KeyError: 'org_unit' (apps.cartable.views:inbox)"; fp.Title != want {
 		t.Fatalf("title = %q, want %q", fp.Title, want)
 	}
@@ -89,8 +89,8 @@ func TestSameErrorDifferentIDsSameKey(t *testing.T) {
 			"    run()",
 			"KeyError: '"+msg+"'"))
 	}
-	a := mustCompute(t, "afraz-prod", mk("1", "alpha"), opt)
-	b := mustCompute(t, "afraz-prod", mk("2", "beta"), opt)
+	a := mustCompute(t, "myapp-prod", mk("1", "alpha"), opt)
+	b := mustCompute(t, "myapp-prod", mk("2", "beta"), opt)
 	if a.Key != b.Key {
 		t.Fatalf("keys differ: %s vs %s", a.Key, b.Key)
 	}
@@ -105,7 +105,7 @@ func TestLibraryOnlyTracebackUsesInnermostFrame(t *testing.T) {
 		`  File "/app/.venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 1, in outer`,
 		`  File "/app/.venv/lib/python3.12/site-packages/django/db/utils.py", line 9, in inner`,
 		"django.db.utils.OperationalError: connection refused"))
-	fp := mustCompute(t, "afraz-prod", ev, opt)
+	fp := mustCompute(t, "myapp-prod", ev, opt)
 	want := "django.db.utils.OperationalError: connection refused (django.db.utils:inner)"
 	if fp.Title != want {
 		t.Fatalf("title = %q, want %q", fp.Title, want)
@@ -124,7 +124,7 @@ func TestChainedTracebackUsesLastBlock(t *testing.T) {
 		`  File "/app/apps/a/second.py", line 2, in two`,
 		"RuntimeError: second",
 		"… 3 more lines truncated"))
-	fp := mustCompute(t, "afraz-prod", ev, opt)
+	fp := mustCompute(t, "myapp-prod", ev, opt)
 	if want := "RuntimeError: second (apps.a.second:two)"; fp.Title != want {
 		t.Fatalf("title = %q, want %q", fp.Title, want)
 	}
@@ -135,7 +135,7 @@ func TestTracebackWithoutExceptionLineFallsThrough(t *testing.T) {
 		"Traceback (most recent call last):",
 		`  File "/app/apps/a/x.py", line 2, in two`,
 		"… 5 more lines truncated")}
-	fp := mustCompute(t, "afraz-prod", ev, opt)
+	fp := mustCompute(t, "myapp-prod", ev, opt)
 	if fp.Title != "boom" {
 		t.Fatalf("title = %q", fp.Title)
 	}
@@ -174,7 +174,7 @@ func TestWorkerTimeoutGroup(t *testing.T) {
 			ev = e
 		}
 	}
-	fp := mustCompute(t, "afraz-prod", ev, opt)
+	fp := mustCompute(t, "myapp-prod", ev, opt)
 	if fp.Title != "Gunicorn worker timeout" {
 		t.Fatalf("title = %q", fp.Title)
 	}
@@ -184,14 +184,14 @@ func TestAccess500SkippedUnlessProjectListed(t *testing.T) {
 	line := func(status string) logs.Event {
 		return one(t, []string{`172.18.0.5 - - [27/Nov/2026:10:00:03 +0000] "POST /api/forms/42/submit/?a=1 HTTP/1.1" ` + status + ` 145 "-" "x"`})
 	}
-	if _, ok := Compute("afraz-prod", line("500"), opt); ok {
-		t.Fatal("afraz-prod 500 must be skipped")
+	if _, ok := Compute("myapp-prod", line("500"), opt); ok {
+		t.Fatal("myapp-prod 500 must be skipped")
 	}
-	fp := mustCompute(t, "scholaratlas-prod", line("500"), opt)
+	fp := mustCompute(t, "analytics-prod", line("500"), opt)
 	if fp.Title != "HTTP 500 POST /api/forms/<n>/submit/" {
 		t.Fatalf("title = %q", fp.Title)
 	}
-	mustCompute(t, "afraz-prod", line("502"), opt)
+	mustCompute(t, "myapp-prod", line("502"), opt)
 }
 
 func TestOtherErrorUsesLoggerAndNormalizedMessage(t *testing.T) {
@@ -222,8 +222,8 @@ func TestNormalizeMessage(t *testing.T) {
 }
 
 func TestNonErrorReturnsFalse(t *testing.T) {
-	ev := fixture(t, "afraz-web.log")[0]
-	if _, ok := Compute("afraz-prod", ev, opt); ok {
+	ev := fixture(t, "app-web.log")[0]
+	if _, ok := Compute("myapp-prod", ev, opt); ok {
 		t.Fatal("info event must not group")
 	}
 }

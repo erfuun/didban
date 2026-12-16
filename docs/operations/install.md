@@ -1,15 +1,15 @@
-# Install on risweb
+# Install the hub
 
 ## Quick install (one command)
 
-On risweb, as an administrator, with Docker and the Compose plugin installed.
+On web, as an administrator, with Docker and the Compose plugin installed.
 This installs the agent and the hub, creates the certificates, starts Loki, and
 asks for the admin password. Add `--db NAME=IP` for each PostgreSQL host and
 `--agent NAME=IP` for any other host:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh \
-  | sudo sh -s -- hub --hub-ip 192.168.51.33 --db risdb=10.0.200.42 --timezone Asia/Tehran
+  | sudo sh -s -- hub --hub-ip 192.0.2.10 --db db=198.51.100.20 --timezone Asia/Tehran
 ```
 
 The script downloads the latest release (`DIDBAN_VERSION=0.1.0` pins one),
@@ -22,15 +22,15 @@ For each `--db`/`--agent` host it writes `/etc/didban/bundles/agent-NAME.tar.gz`
 (it contains that host's private key; delete it after copying). On that host:
 
 ```sh
-scp /etc/didban/bundles/agent-risdb.tar.gz root@10.0.200.42:/root/
-ssh root@10.0.200.42 'curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sh -s -- agent --bundle /root/agent-risdb.tar.gz'
+scp /etc/didban/bundles/agent-db.tar.gz root@198.51.100.20:/root/
+ssh root@198.51.100.20 'curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sh -s -- agent --bundle /root/agent-db.tar.gz'
 ```
 
 That installs the binary and the agent service, and for a `--db` host also
 creates the read-only PostgreSQL role `didban` (`pg_monitor`) and the
 `systemd-journal` group membership. It then prints the one firewall command
 left to run (allow the hub's IP on port 45880). The hub shows the new host
-within a minute. Open `https://192.168.51.33:8443/`; the certificate is signed
+within a minute. Open `https://192.0.2.10:8443/`; the certificate is signed
 by `/etc/didban/pki/ca.crt`.
 
 `didban install hub -h` lists every flag. The named actions stay off; turn them
@@ -45,8 +45,8 @@ stores data, serves the UI and talks to Loki). The old monitoring stack
 (Grafana, Alloy, Prometheus) is not touched by any step here; Didban runs next
 to it.
 
-Run these steps on risweb as an administrator, from a checkout of this
-repository (for `deploy/`). The hub is published on `192.168.51.33:8443` only,
+Run these steps on web as an administrator, from a checkout of this
+repository (for `deploy/`). The hub is published on `192.0.2.10:8443` only,
 over TLS; Loki publishes no port.
 
 ## Steps
@@ -78,15 +78,15 @@ over TLS; Loki publishes no port.
     sudo install -d -o root -g didban -m 0750 /etc/didban
     sudo install -d -o root -g root -m 0700 /etc/didban/pki
     sudo install -d -o 65532 -g 65532 -m 0750 /etc/didban/hub
-    sudo /usr/local/bin/didban keys init -out /etc/didban/pki -hub-ip 192.168.51.33 -agent risweb -agent risdb=10.0.200.42
+    sudo /usr/local/bin/didban keys init -out /etc/didban/pki -hub-ip 192.0.2.10 -agent web -agent db=198.51.100.20
     # pki is root-only 0700, so every source below is an absolute path.
     PKI=/etc/didban/pki
     # Hub container (uid 65532) reads /etc/didban/hub through its bind mount.
     sudo install -o 65532 -g 65532 -m 0644 $PKI/ca.crt $PKI/hub-web.crt $PKI/hub-client.crt /etc/didban/hub/
     sudo install -o 65532 -g 65532 -m 0600 $PKI/hub-web.key $PKI/hub-client.key /etc/didban/hub/
     # Agent (user didban).
-    sudo install -o root -g didban -m 0644 $PKI/ca.crt $PKI/agent-risweb.crt /etc/didban/
-    sudo install -o didban -g didban -m 0600 $PKI/agent-risweb.key /etc/didban/
+    sudo install -o root -g didban -m 0644 $PKI/ca.crt $PKI/agent-web.crt /etc/didban/
+    sudo install -o didban -g didban -m 0600 $PKI/agent-web.key /etc/didban/
     ```
 
     Resulting access:
@@ -95,8 +95,8 @@ over TLS; Loki publishes no port.
     | --- | --- | --- | --- |
     | `/etc/didban` | root:didban | 0750 | didban (traverse) |
     | `/etc/didban/pki` (CA key) | root:root | 0700 | root only |
-    | `/etc/didban/ca.crt`, `agent-risweb.crt` | root:didban | 0644 | agent |
-    | `/etc/didban/agent-risweb.key` | didban:didban | 0600 | agent |
+    | `/etc/didban/ca.crt`, `agent-web.crt` | root:didban | 0644 | agent |
+    | `/etc/didban/agent-web.key` | didban:didban | 0600 | agent |
     | `/etc/didban/agent.json` | root:didban | 0640 | agent |
     | `/etc/didban/hub` | 65532:65532 | 0750 | hub container |
     | `/etc/didban/hub/*.key` | 65532:65532 | 0600 | hub container |
@@ -141,9 +141,9 @@ over TLS; Loki publishes no port.
     echo "DIDBAN_AGENT_GID=$(getent group didban | cut -d: -f3)" | sudo install -o root -g root -m 0600 /dev/stdin /etc/didban/compose.env
     ```
 
-    `hub.json` lists the agent `risweb` at `unix:/run/didban/agent.sock` and
-    maps the Compose projects `afraz-prod`, `scholaratlas-prod` and `didban` to
-    the labels Afraz, ScholarAtlas and Didban. To pin another image, add
+    `hub.json` lists the agent `web` at `unix:/run/didban/agent.sock` and
+    maps the Compose projects `myapp-prod`, `analytics-prod` and `didban` to
+    the labels MyApp, Analytics and Didban. To pin another image, add
     `DIDBAN_IMAGE=...` to the env file.
 
 6. Install the Loki config and start the hub and Loki. Compose mounts
@@ -164,15 +164,15 @@ over TLS; Loki publishes no port.
     sudo docker compose --env-file /etc/didban/compose.env -f deploy/compose.yml exec -it hub /didban user set-password -data /data
     ```
 
-8. Open `https://192.168.51.33:8443/` and trust the certificate (it is signed by
+8. Open `https://192.0.2.10:8443/` and trust the certificate (it is signed by
     the private CA in `/etc/didban/pki/ca.crt`).
 
 9. Smoke test: run `sudo systemctl restart didban-agent`. Within 30 seconds the
-    Overview shows risweb reachable again, without restarting the hub.
+    Overview shows web reachable again, without restarting the hub.
 
 ## Next steps
 
-- Add the database host: [Add risdb](add-risdb.md).
+- Add the database host: [Add a database host](add-db.md).
 - Get messages when something breaks: [Telegram alerts](telegram.md).
 - Understand and tune the background probes: [Checks](checks.md).
 - Let Didban restart a container or run a fixed command (off by default):

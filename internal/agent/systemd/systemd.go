@@ -29,8 +29,9 @@ type Listed struct {
 
 // Reader turns the bus view into agentapi units.
 type Reader struct {
-	Bus      Bus
-	Patterns []string
+	Bus            Bus
+	Patterns       []string
+	BackupPatterns []string
 }
 
 // Units returns every loaded unit that matches the patterns, sorted by name.
@@ -44,6 +45,7 @@ func (r Reader) Units(ctx context.Context) ([]agentapi.Unit, error) {
 	for _, l := range listed {
 		u := agentapi.Unit{
 			Name: l.Name, Kind: kindOf(l.Name), Description: l.Description,
+			Backup: agentapi.MatchUnitPatterns(l.Name, r.BackupPatterns),
 			Active: l.Active, Sub: l.Sub,
 		}
 		if p, err := r.Bus.Properties(ctx, l.Name, ""); err == nil {

@@ -5,5 +5,5 @@ import "embed"
 
 // Files holds the compose file, Loki config, systemd units and tmpfiles entry.
 //
-//go:embed compose.yml loki.yaml didban-agent.service didban-agent-risdb.service didban.tmpfiles.conf
+//go:embed compose.yml loki.yaml didban-agent.service didban-agent-db.service didban.tmpfiles.conf
 var Files embed.FS

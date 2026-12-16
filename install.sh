@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs Didban from a GitHub release and runs `didban install` with your arguments.
 #
-#   curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sudo sh -s -- hub --hub-ip 192.168.51.33 --db risdb=10.0.200.42
-#   curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sudo sh -s -- agent --bundle /root/agent-risdb.tar.gz
+#   curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sudo sh -s -- hub --hub-ip 192.0.2.10 --db db=198.51.100.20
+#   curl -fsSL https://raw.githubusercontent.com/erfuun/didban/main/install.sh | sudo sh -s -- agent --bundle /root/agent-db.tar.gz
 #
 # DIDBAN_VERSION=0.1.0 pins a version (default: the latest release).
 set -eu

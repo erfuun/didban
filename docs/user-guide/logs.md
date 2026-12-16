@@ -9,7 +9,7 @@ query language.
 |---|---|
 | **Host** | The machine whose logs you want |
 | **App** | A Compose project, or **All apps** |
-| **Services** | One or more services of that app. On a host that reports units (such as `risdb`), the postgres and backup units are listed here too |
+| **Services** | One or more services of that app. On a host that reports units (such as `db`), the postgres and backup units are listed here too |
 | **Levels** | Debug, Info, Warning, Error, Critical |
 | **Search text** | Finds lines that contain the text |
 | **Regex** | Reads the search text as a regular expression (Go's RE2 syntax, length limited) |
@@ -66,7 +66,7 @@ These keep one search from overloading the hub or Loki:
 
 ## Which formats are understood
 
-Event boundaries and levels are parsed for Afraz-style Django logs, Gunicorn
+Event boundaries and levels are parsed for MyApp-style Django logs, Gunicorn
 (error and access, with HTTP 5xx access lines treated as errors), Celery, nginx and journald.
 A line in an unknown format is a single event with an unknown level. See
 [Errors](errors.md) for how errors are grouped.

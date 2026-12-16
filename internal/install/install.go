@@ -1,5 +1,5 @@
 // Package install sets up the hub and the agents on a host with one command.
-// It performs the steps of docs/operations/install.md and add-risdb.md.
+// It performs the steps of docs/operations/install.md and add-db.md.
 package install
 
 import (

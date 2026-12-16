@@ -11,7 +11,7 @@ import {
 } from "./logsSearch";
 
 const base: LogsSearch = {
-  host: "risweb",
+  host: "web",
   services: [],
   levels: [],
   regex: false,
@@ -20,11 +20,11 @@ const base: LogsSearch = {
 const now = new Date("2026-11-27T10:00:00Z");
 
 test("invalid labels fall back", () => {
-  const s = validateLogsSearch({ host: "risweb", project: "x y" });
+  const s = validateLogsSearch({ host: "web", project: "x y" });
   expect(s.project).toBeUndefined();
   expect(validateLogsSearch({ host: "Bad Host" }).host).toBe("");
   expect(validateLogsSearch({}).host).toBe("");
-  expect(validateLogsSearch({ host: "risweb" }).host).toBe("risweb");
+  expect(validateLogsSearch({ host: "web" }).host).toBe("web");
 });
 
 test("services parse from array or single, dropping invalid labels", () => {
@@ -131,7 +131,7 @@ test("services and levels are repeated keys", () => {
   const p = toApiParams(
     {
       ...base,
-      project: "ris",
+      project: "myapp",
       services: ["web", "worker"],
       levels: ["error", "critical"],
       q: "boom",
@@ -141,8 +141,8 @@ test("services and levels are repeated keys", () => {
   );
   expect(p.getAll("service")).toEqual(["web", "worker"]);
   expect(p.getAll("level")).toEqual(["error", "critical"]);
-  expect(p.get("host")).toBe("risweb");
-  expect(p.get("project")).toBe("ris");
+  expect(p.get("host")).toBe("web");
+  expect(p.get("project")).toBe("myapp");
   expect(p.get("q")).toBe("boom");
   expect(p.get("limit")).toBe("500");
 });
@@ -170,11 +170,11 @@ test("a patch applied to the latest search keeps other changes", () => {
 
 test("stripDefaults leaves only non-default keys", () => {
   expect(stripDefaults({ ...base, host: "" })).toEqual({});
-  expect(stripDefaults(base)).toEqual({ host: "risweb" });
+  expect(stripDefaults(base)).toEqual({ host: "web" });
   expect(
     stripDefaults({
       ...base,
-      project: "ris",
+      project: "myapp",
       services: ["web"],
       levels: ["error"],
       q: "x",
@@ -182,15 +182,15 @@ test("stripDefaults leaves only non-default keys", () => {
       range: "live",
     }),
   ).toEqual({
-    host: "risweb",
-    project: "ris",
+    host: "web",
+    project: "myapp",
     services: ["web"],
     levels: ["error"],
     q: "x",
     regex: true,
     range: "live",
   });
-  expect(stripDefaults({ ...base, q: "" })).toEqual({ host: "risweb" });
+  expect(stripDefaults({ ...base, q: "" })).toEqual({ host: "web" });
   const custom = stripDefaults({
     ...base,
     range: "custom",
@@ -204,13 +204,13 @@ test("stripDefaults leaves only non-default keys", () => {
 
 test("outage params cover the last hour with the same filters, one line", () => {
   const p = toOutageParams(
-    { ...base, range: "live", project: "ris", services: ["web"], q: "x" },
+    { ...base, range: "live", project: "myapp", services: ["web"], q: "x" },
     now,
   );
   expect(p.get("from")).toBe("2026-11-27T09:00:00.000Z");
   expect(p.get("to")).toBe("2026-11-27T10:00:00.000Z");
   expect(p.get("limit")).toBe("1");
-  expect(p.get("host")).toBe("risweb");
+  expect(p.get("host")).toBe("web");
   expect(p.getAll("service")).toEqual(["web"]);
 });
 
@@ -223,14 +223,14 @@ test("isLabel applies the label rule", () => {
 
 test("logsAround spans five minutes either side of the sample", () => {
   const s = logsAround({
-    host: "risweb",
-    project: "afraz",
+    host: "web",
+    project: "myapp",
     service: "web",
     time: "2026-11-27T10:00:00Z",
   });
   expect(s).toEqual({
-    host: "risweb",
-    project: "afraz",
+    host: "web",
+    project: "myapp",
     services: ["web"],
     levels: [],
     regex: false,

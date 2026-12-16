@@ -21,8 +21,8 @@ import (
 func initDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	agents := []AgentSpec{{Name: "risweb"}, {Name: "risdb", IP: net.ParseIP("10.0.200.42")}}
-	if err := Init(dir, net.ParseIP("192.168.51.33"), agents); err != nil {
+	agents := []AgentSpec{{Name: "web"}, {Name: "db", IP: net.ParseIP("198.51.100.20")}}
+	if err := Init(dir, net.ParseIP("192.0.2.10"), agents); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	return dir
@@ -50,14 +50,14 @@ func TestInitWritesAllFiles(t *testing.T) {
 
 func TestInitRefusesToOverwrite(t *testing.T) {
 	dir := initDir(t)
-	err := Init(dir, net.ParseIP("192.168.51.33"), []AgentSpec{{Name: "risweb"}})
+	err := Init(dir, net.ParseIP("192.0.2.10"), []AgentSpec{{Name: "web"}})
 	if err == nil {
 		t.Fatal("second Init into the same dir must fail")
 	}
 }
 
 func TestInitRejectsBadAgentName(t *testing.T) {
-	err := Init(t.TempDir(), net.ParseIP("192.168.51.33"), []AgentSpec{{Name: "Bad_Name"}})
+	err := Init(t.TempDir(), net.ParseIP("192.0.2.10"), []AgentSpec{{Name: "Bad_Name"}})
 	if err == nil {
 		t.Fatal("invalid agent name must be rejected")
 	}
@@ -65,7 +65,7 @@ func TestInitRejectsBadAgentName(t *testing.T) {
 
 func startAgent(t *testing.T, dir string) *httptest.Server {
 	t.Helper()
-	cfg, err := ServerTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "agent-risweb.crt"), filepath.Join(dir, "agent-risweb.key"))
+	cfg, err := ServerTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "agent-web.crt"), filepath.Join(dir, "agent-web.key"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func hubClient(t *testing.T, dir, serverName string) *http.Client {
 func TestMutualTLSHandshake(t *testing.T) {
 	dir := initDir(t)
 	srv := startAgent(t, dir)
-	resp, err := hubClient(t, dir, "risweb").Get(srv.URL)
+	resp, err := hubClient(t, dir, "web").Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestServerRejectsClientFromOtherCA(t *testing.T) {
 	dir := initDir(t)
 	other := initDir(t)
 	srv := startAgent(t, dir)
-	cfg, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(other, "hub-client.crt"), filepath.Join(other, "hub-client.key"), "risweb")
+	cfg, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(other, "hub-client.crt"), filepath.Join(other, "hub-client.key"), "web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestServerRejectsClientFromOtherCA(t *testing.T) {
 func TestClientRejectsWrongServerName(t *testing.T) {
 	dir := initDir(t)
 	srv := startAgent(t, dir)
-	if resp, err := hubClient(t, dir, "risdb").Get(srv.URL); err == nil {
+	if resp, err := hubClient(t, dir, "db").Get(srv.URL); err == nil {
 		resp.Body.Close()
 		t.Fatal("expected server name mismatch error")
 	}
@@ -160,7 +160,7 @@ func readKey(t *testing.T, path string) *ecdsa.PrivateKey {
 
 func TestInitFileNames(t *testing.T) {
 	dir := initDir(t)
-	for _, b := range []string{"ca", "hub-web", "hub-client", "agent-risweb", "agent-risdb"} {
+	for _, b := range []string{"ca", "hub-web", "hub-client", "agent-web", "agent-db"} {
 		for _, ext := range []string{".crt", ".key"} {
 			if _, err := os.Stat(filepath.Join(dir, b+ext)); err != nil {
 				t.Errorf("missing %s%s: %v", b, ext, err)
@@ -197,10 +197,10 @@ func TestCertificateProperties(t *testing.T) {
 		eku               x509.ExtKeyUsage
 	}
 	for _, l := range []leaf{
-		{"hub-web", "", "", "192.168.51.33", x509.ExtKeyUsageServerAuth},
+		{"hub-web", "", "", "192.0.2.10", x509.ExtKeyUsageServerAuth},
 		{"hub-client", "didban-hub", "", "", x509.ExtKeyUsageClientAuth},
-		{"agent-risweb", "", "risweb", "", x509.ExtKeyUsageServerAuth},
-		{"agent-risdb", "", "risdb", "10.0.200.42", x509.ExtKeyUsageServerAuth},
+		{"agent-web", "", "web", "", x509.ExtKeyUsageServerAuth},
+		{"agent-db", "", "db", "198.51.100.20", x509.ExtKeyUsageServerAuth},
 	} {
 		c := readCert(t, filepath.Join(dir, l.base+".crt"))
 		if len(c.ExtKeyUsage) != 1 || c.ExtKeyUsage[0] != l.eku {
@@ -231,7 +231,7 @@ func TestCertificateProperties(t *testing.T) {
 			t.Errorf("%s: not signed by CA", l.base)
 		}
 	}
-	for _, b := range []string{"ca", "hub-web", "hub-client", "agent-risweb", "agent-risdb"} {
+	for _, b := range []string{"ca", "hub-web", "hub-client", "agent-web", "agent-db"} {
 		if readKey(t, filepath.Join(dir, b+".key")).Curve != elliptic.P256() {
 			t.Errorf("%s.key is not P-256", b)
 		}
@@ -266,7 +266,7 @@ func TestServerEnforcesHubCN(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hub-client.crt"), filepath.Join(dir, "hub-client.key"), "risweb")
+		cfg, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hub-client.crt"), filepath.Join(dir, "hub-client.key"), "web")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -303,44 +303,44 @@ func readLeaf(t *testing.T, dir, base string) *x509.Certificate {
 
 func TestAddAgentIssuesFromTheExistingCA(t *testing.T) {
 	dir := t.TempDir()
-	if err := Init(dir, net.ParseIP("192.168.51.33"), []AgentSpec{{Name: "risweb"}}); err != nil {
+	if err := Init(dir, net.ParseIP("192.0.2.10"), []AgentSpec{{Name: "web"}}); err != nil {
 		t.Fatal(err)
 	}
 	caBefore, _ := os.ReadFile(filepath.Join(dir, "ca.crt"))
-	webBefore, _ := os.ReadFile(filepath.Join(dir, "agent-risweb.crt"))
+	webBefore, _ := os.ReadFile(filepath.Join(dir, "agent-web.crt"))
 
-	if err := AddAgent(dir, AgentSpec{Name: "risdb", IP: net.ParseIP("10.0.200.42")}); err != nil {
+	if err := AddAgent(dir, AgentSpec{Name: "db", IP: net.ParseIP("198.51.100.20")}); err != nil {
 		t.Fatalf("AddAgent: %v", err)
 	}
 	// Nothing that is already deployed changes.
 	if after, _ := os.ReadFile(filepath.Join(dir, "ca.crt")); string(after) != string(caBefore) {
 		t.Error("the CA certificate changed")
 	}
-	if after, _ := os.ReadFile(filepath.Join(dir, "agent-risweb.crt")); string(after) != string(webBefore) {
+	if after, _ := os.ReadFile(filepath.Join(dir, "agent-web.crt")); string(after) != string(webBefore) {
 		t.Error("an existing agent certificate changed")
 	}
 
-	leaf := readLeaf(t, dir, "agent-risdb")
+	leaf := readLeaf(t, dir, "agent-db")
 	pool := x509.NewCertPool()
 	pool.AddCert(readLeaf(t, dir, "ca"))
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
 		t.Errorf("the new certificate does not verify against the old CA: %v", err)
 	}
-	if leaf.Subject.CommonName != "risdb" || len(leaf.DNSNames) != 1 || leaf.DNSNames[0] != "risdb" ||
-		len(leaf.IPAddresses) != 1 || !leaf.IPAddresses[0].Equal(net.ParseIP("10.0.200.42")) {
+	if leaf.Subject.CommonName != "db" || len(leaf.DNSNames) != 1 || leaf.DNSNames[0] != "db" ||
+		len(leaf.IPAddresses) != 1 || !leaf.IPAddresses[0].Equal(net.ParseIP("198.51.100.20")) {
 		t.Errorf("subject %q, SANs %v %v", leaf.Subject.CommonName, leaf.DNSNames, leaf.IPAddresses)
 	}
 	if leaf.IsCA || len(leaf.ExtKeyUsage) != 1 || leaf.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth {
 		t.Errorf("CA %v, EKU %v", leaf.IsCA, leaf.ExtKeyUsage)
 	}
 	if runtime.GOOS != "windows" {
-		if info, _ := os.Stat(filepath.Join(dir, "agent-risdb.key")); info.Mode().Perm() != 0o600 {
+		if info, _ := os.Stat(filepath.Join(dir, "agent-db.key")); info.Mode().Perm() != 0o600 {
 			t.Errorf("key mode %v", info.Mode().Perm())
 		}
 	}
 
 	// A real handshake: the hub's client certificate talks to the new agent.
-	srvTLS, err := ServerTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "agent-risdb.crt"), filepath.Join(dir, "agent-risdb.key"))
+	srvTLS, err := ServerTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "agent-db.crt"), filepath.Join(dir, "agent-db.key"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestAddAgentIssuesFromTheExistingCA(t *testing.T) {
 	srv.TLS = srvTLS
 	srv.StartTLS()
 	defer srv.Close()
-	cliTLS, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hub-client.crt"), filepath.Join(dir, "hub-client.key"), "risdb")
+	cliTLS, err := ClientTLS(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hub-client.crt"), filepath.Join(dir, "hub-client.key"), "db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestAddAgentIssuesFromTheExistingCA(t *testing.T) {
 
 func TestAddAgentRefusesWhatItShouldNot(t *testing.T) {
 	dir := initDir(t)
-	if err := AddAgent(dir, AgentSpec{Name: "risdb"}); err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
+	if err := AddAgent(dir, AgentSpec{Name: "db"}); err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
 		t.Errorf("an agent that already has files must not be replaced: %v", err)
 	}
 	if err := AddAgent(dir, AgentSpec{Name: "Bad_Name"}); err == nil {
@@ -373,7 +373,7 @@ func TestAddAgentRefusesWhatItShouldNot(t *testing.T) {
 
 	// A CA key that does not belong to the certificate is rejected.
 	other := t.TempDir()
-	if err := Init(other, net.ParseIP("192.168.51.33"), []AgentSpec{{Name: "risweb"}}); err != nil {
+	if err := Init(other, net.ParseIP("192.0.2.10"), []AgentSpec{{Name: "web"}}); err != nil {
 		t.Fatal(err)
 	}
 	key, _ := os.ReadFile(filepath.Join(other, "ca.key"))

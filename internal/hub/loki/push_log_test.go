@@ -158,7 +158,7 @@ func assertNoSecret(t *testing.T, h *recordHandler, addr string) {
 // Entries are bounded by bytes (line plus label values) as well as by count.
 func TestPusherDropsPastByteBound(t *testing.T) {
 	p := NewPusher("http://127.0.0.1:1", nil, 100, 25)
-	e := Entry{Labels: Labels{Host: "risweb", Service: "web"}, Time: t0, Line: "0123456789"} // 19 bytes
+	e := Entry{Labels: Labels{Host: "web", Service: "web"}, Time: t0, Line: "0123456789"} // 19 bytes
 	if !p.Add(e) {
 		t.Fatal("first entry must fit")
 	}

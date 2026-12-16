@@ -18,7 +18,7 @@ restart: it is all in **Settings** in the UI.
     (negative for groups). For a topic in a group, the thread ID is the
     `message_thread_id` of a message sent in it.
 3. **Set the links.** In `/etc/didban/hub/hub.json` set `public_url` to where
-    you open the UI (`https://192.168.51.33:8443`) so every message links to the
+    you open the UI (`https://192.0.2.10:8443`) so every message links to the
     exact view. Without it messages carry no links, and the hub logs a warning.
     Optionally set `timezone` (an IANA name, default `UTC`) and `heartbeat_at`
     (`HH:MM`, default `08:00`) for the daily summary, then restart the hub.
@@ -27,7 +27,7 @@ restart: it is all in **Settings** in the UI.
     says whether the message went direct or through a proxy, and why it failed
     if it did.
 
-If risweb cannot reach `api.telegram.org`, put a proxy in the Proxy field
+If web cannot reach `api.telegram.org`, put a proxy in the Proxy field
 (`http://`, `https://` or `socks5://`). The API base can be changed too, for
 example `https://tapi.bale.ai`. The hub container needs outbound HTTPS to
 whichever it uses.
@@ -52,7 +52,7 @@ never log text.
 | Agent lost | the hub cannot reach an agent for 2 min |
 | PostgreSQL | down; connections at 80 % of the maximum; a transaction open 15 min |
 | Backups | a backup unit failed; no successful backup in 26 h (only when backup units exist) |
-| TLS certificate | the Afraz certificate expires within 21 days |
+| TLS certificate | the MyApp certificate expires within 21 days |
 
 When an agent is lost, nothing else is reported for that host: what it last
 said is out of date. Containers that are meant to exit, such as migration jobs,

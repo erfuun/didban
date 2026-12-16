@@ -91,6 +91,7 @@ type UnitView struct {
 	Name        string    `json:"name"`
 	Kind        string    `json:"kind"`
 	Description string    `json:"description"`
+	Backup      bool      `json:"-"`
 	Active      string    `json:"active"`
 	Sub         string    `json:"sub"`
 	Result      string    `json:"result"`

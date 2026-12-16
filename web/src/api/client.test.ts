@@ -36,7 +36,7 @@ beforeEach(() => {
   calls = [];
   replies = [];
   clearMe();
-  setLocation("/apps/afraz", "?tab=errors");
+  setLocation("/apps/myapp", "?tab=errors");
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const call: Call = {
       url: String(input),
@@ -87,7 +87,7 @@ test("401 redirects to login with next", async () => {
   const err = await api.get("/api/overview").catch((e: ApiError) => e);
   expect(err).toBeInstanceOf(ApiError);
   expect(err).toMatchObject({ status: 401 });
-  expect(assigned).toEqual(["/login?next=%2Fapps%2Fafraz%3Ftab%3Derrors"]);
+  expect(assigned).toEqual(["/login?next=%2Fapps%2Fmyapp%3Ftab%3Derrors"]);
 });
 
 test("401 on the login page never redirects again", async () => {
@@ -171,8 +171,8 @@ test("login and logout clear the cached session", async () => {
 });
 
 test("safeNext only follows same-origin relative paths", () => {
-  expect(safeNext("/apps/afraz?tab=errors", origin)).toBe(
-    "/apps/afraz?tab=errors",
+  expect(safeNext("/apps/myapp?tab=errors", origin)).toBe(
+    "/apps/myapp?tab=errors",
   );
   expect(safeNext("/logs#top", origin)).toBe("/logs#top");
   for (const bad of [

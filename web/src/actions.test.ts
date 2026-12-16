@@ -12,10 +12,10 @@ import {
 
 const run = (over: Partial<RunView>): RunView => ({
   id: 1,
-  host: "risweb",
-  action: "afraz-restart-web",
+  host: "web",
+  action: "app-restart-web",
   label: "Restart web",
-  project: "afraz-prod",
+  project: "myapp-prod",
   service: "web",
   kind: "restart",
   actor: "admin",
@@ -69,24 +69,24 @@ test("lastRunText names the state and says when, or that it never ran", () => {
 
 test("groupByProject keeps the agent's order of apps and actions", () => {
   const h: HostActionsView = {
-    host: "risweb",
+    host: "web",
     reachable: true,
     actions: [
-      action("a", "afraz-prod"),
-      action("b", "scholaratlas-prod"),
-      action("c", "afraz-prod"),
+      action("a", "myapp-prod"),
+      action("b", "analytics-prod"),
+      action("c", "myapp-prod"),
     ],
   };
   const g = groupByProject(h);
-  expect(g.map((p) => p.project)).toEqual(["afraz-prod", "scholaratlas-prod"]);
+  expect(g.map((p) => p.project)).toEqual(["myapp-prod", "analytics-prod"]);
   expect(g[0]?.actions.map((a) => a.id)).toEqual(["a", "c"]);
 });
 
 test("findAction looks in the right host", () => {
   const hosts: HostActionsView[] = [
-    { host: "risweb", reachable: true, actions: [action("a", "p")] },
+    { host: "web", reachable: true, actions: [action("a", "p")] },
     { host: "other", reachable: true, actions: [action("a", "q")] },
   ];
   expect(findAction(hosts, "other", "a")?.project).toBe("q");
-  expect(findAction(hosts, "risweb", "zz")).toBeUndefined();
+  expect(findAction(hosts, "web", "zz")).toBeUndefined();
 });
