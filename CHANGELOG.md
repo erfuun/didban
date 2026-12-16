@@ -7,6 +7,20 @@ whose `## [x.y.z]` section is missing.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
+### Added
+
+- Read-only Model Context Protocol (MCP) server mounted at `/mcp` on the hub over HTTPS, authenticated with bearer API tokens (`dbn_` prefix, SHA-256 hashed in SQLite via migration `0007_api_tokens.sql`). Exposes 9 read-only tools: `get_overview`, `get_host`, `list_errors`, `get_error`, `query_logs`, `get_log_context`, `get_performance`, `get_database`, and `list_alerts`.
+- `didban token` CLI subcommand (`create`, `list`, `revoke`) to manage hub API tokens.
+- MIT license (`LICENSE`).
+
+### Changed
+
+- **Breaking:** Agent checks (`checks.http`, `checks.exec`, `checks.backups`), RabbitMQ check metadata (`checks.rabbitmq`), and named `actions` are now config-driven in `agent.json` instead of compiled-in app catalogs. Existing `agent.json` files using boolean flags for these fields must be updated to the structured list format documented in `docs/reference/agent-config.md`.
+- **Breaking:** Removed deployment-specific defaults and hardcoded names across the hub, agent, installer, deploy examples, and docs. `hub.json` no longer sets a default project in `group_access_500`, and `didban install` defaults to generic host/app names (`web`, `didban`).
+- Redesigned the static landing page in `site/` for mobile with an interactive monitoring preview and Didban eye favicons.
+
 ### Fixed
 
 - The firewall command printed by `didban install agent` now names the address the hub host really uses to reach the agent (from `ip route get`), not the hub's UI address, which differ on hosts with two networks.
