@@ -303,20 +303,28 @@ func TestCatalogGatesEveryCapability(t *testing.T) {
 	if got := ids(config.Checks{}, Deps{}); len(got) != 0 {
 		t.Errorf("all off = %v", got)
 	}
-	if got := ids(config.Checks{HTTP: true}, Deps{}); strings.Join(got, ",") != "afraz-http,scholaratlas-http" {
+	httpCfg := []config.HTTPCheck{
+		{ID: "app-http", Label: "App health", Project: "myapp", Service: "web", URL: "https://app.example.com/health/", DialAddr: "127.0.0.1:443"},
+		{ID: "api-http", Label: "API health", Project: "myapi", Service: "web", URL: "http://127.0.0.1:8001/health/"},
+	}
+	if got := ids(config.Checks{HTTP: httpCfg}, Deps{}); strings.Join(got, ",") != "app-http,api-http" {
 		t.Errorf("http = %v", got)
 	}
 	if got := ids(config.Checks{Systemd: true}, Deps{Units: fakeUnits{}}); strings.Join(got, ",") != "deploy-runner" {
 		t.Errorf("systemd = %v", got)
 	}
 	rmq := &config.RabbitMQ{URL: "http://127.0.0.1:15672", User: "m", PasswordFile: "/x"}
-	if got := ids(config.Checks{RabbitMQ: rmq}, Deps{}); strings.Join(got, ",") != "scholaratlas-queues" {
+	if got := ids(config.Checks{RabbitMQ: rmq}, Deps{}); strings.Join(got, ",") != "rabbitmq-queues" {
 		t.Errorf("rabbitmq = %v", got)
 	}
-	if got := ids(config.Checks{Exec: true}, Deps{Exec: &fakeExec{}}); strings.Join(got, ",") != "afraz-async,afraz-search" {
+	execCfg := []config.ExecCheck{
+		{ID: "app-async", Label: "App async", Project: "myapp", Service: "celery-beat", Argv: []string{"python", "manage.py", "async_status"}},
+		{ID: "app-search", Label: "App search", Project: "myapp", Service: "web", Argv: []string{"python", "manage.py", "search_status"}},
+	}
+	if got := ids(config.Checks{Exec: execCfg}, Deps{Exec: &fakeExec{}}); strings.Join(got, ",") != "app-async,app-search" {
 		t.Errorf("exec = %v", got)
 	}
-	if _, err := Catalog(config.Checks{Exec: true}, Deps{}); err == nil {
+	if _, err := Catalog(config.Checks{Exec: execCfg}, Deps{}); err == nil {
 		t.Error("exec without an executor must fail")
 	}
 	if _, err := Catalog(config.Checks{Systemd: true}, Deps{}); err == nil {
@@ -324,12 +332,16 @@ func TestCatalogGatesEveryCapability(t *testing.T) {
 	}
 }
 
-func TestCatalogExecArgvIsFixed(t *testing.T) {
+func TestCatalogExecRunsConfiguredArgv(t *testing.T) {
 	f := &fakeExec{}
-	cs, _ := Catalog(config.Checks{Exec: true}, Deps{Exec: f})
+	execCfg := []config.ExecCheck{
+		{ID: "app-async", Label: "App async", Project: "myapp", Service: "celery-beat", Argv: []string{"python", "manage.py", "async_status", "--check"}},
+		{ID: "app-search", Label: "App search", Project: "myapp", Service: "web", Argv: []string{"python", "manage.py", "search_status"}},
+	}
+	cs, _ := Catalog(config.Checks{Exec: execCfg}, Deps{Exec: f})
 	want := map[string]string{
-		"afraz-async":  "afraz-prod/celery-beat: python manage.py async_status --check --ping",
-		"afraz-search": "afraz-prod/web: python manage.py search_status",
+		"app-async":  "myapp/celery-beat: python manage.py async_status --check",
+		"app-search": "myapp/web: python manage.py search_status",
 	}
 	for _, c := range cs {
 		c.Run(context.Background())

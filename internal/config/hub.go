@@ -44,7 +44,7 @@ type Hub struct {
 	AppRoots        []string   `json:"app_roots"`
 	GroupAccess500  []string   `json:"group_access_500"`
 	InitialBackfill Duration   `json:"initial_backfill"`
-	// PublicURL is where the UI is reached, such as https://192.168.51.33:8443.
+	// PublicURL is where the UI is reached, such as https://192.0.2.10:8443.
 	// Links in Telegram messages point there. Without it, messages carry no links.
 	PublicURL string `json:"public_url"`
 	// Timezone is the IANA zone the daily summary time is read in (default UTC).
@@ -81,9 +81,6 @@ func LoadHub(path string) (Hub, error) {
 	}
 	if h.AppRoots == nil {
 		h.AppRoots = []string{"/app/"}
-	}
-	if h.GroupAccess500 == nil {
-		h.GroupAccess500 = []string{"scholaratlas-prod"}
 	}
 	if h.InitialBackfill == 0 {
 		h.InitialBackfill = Duration(time.Hour)

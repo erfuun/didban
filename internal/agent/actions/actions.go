@@ -1,6 +1,6 @@
-// Package actions holds the named actions of design spec §7.5: a fixed list
-// compiled into the risweb agent. An action is an id the hub may start; what
-// runs is decided here, and nothing from a request reaches a command.
+// Package actions holds the named actions configured on an agent. An action
+// is an id the hub may start; what runs is decided by the agent config, and
+// nothing from a request reaches a command.
 package actions
 
 import (

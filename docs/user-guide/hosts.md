@@ -26,7 +26,7 @@ service names. Click one to open the service page.
 
 ## Units
 
-On a host that reports systemd units (such as `risdb`), the **Units** panel
+On a host that reports systemd units (such as `db`), the **Units** panel
 lists each unit's state, the result of its last run, when it finished and
 when it runs next. A unit that ran before a reboot shows *Not run since
 boot*, because systemd forgets the time of the last run after a reboot.

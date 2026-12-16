@@ -16,7 +16,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/src -w /src golang:1.27 go te
 ```
 
 `internal/deploycheck` guards the deploy files: every `ports:` entry in
-`deploy/compose.yml` must bind `192.168.51.33`, every one in
+`deploy/compose.yml` must bind `192.0.2.10`, every one in
 `deploy/dev/compose.yml` must bind `127.0.0.1`, and Loki publishes nothing.
 
 ## Dev stack
@@ -65,13 +65,13 @@ For UI work, `bun run dev` rebuilds `web/dist` on change, and
 ## M1 scope and known gaps
 
 M1 delivers the agent, the hub, Docker log collection, error groups and the
-Overview, App, Service, Logs, Errors and Host screens. M2 adds the risweb
+Overview, App, Service, Logs, Errors and Host screens. M2 adds the web
 checks of spec §7.4 (HTTP and certificate, RabbitMQ queues, runner units, the
 two Django exec checks), shown on the Overview, App, Service and Host
-screens. M3 adds the `risdb` agent (units, PostgreSQL, journald logs), the
+screens. M3 adds the `db` agent (units, PostgreSQL, journald logs), the
 PostgreSQL and backup checks and the Database page. M4 adds Telegram alerts
 (the rules of spec §10, mutes, history, the daily summary) and the Settings
-page. M5 adds the named actions (restart, search reindex, ScholarAtlas sync)
+page. M5 adds the named actions (restart, search reindex, Analytics sync)
 with the Actions page, an audit row per run and a Telegram notice. These parts of the design spec
 (`docs/superpowers/specs/2026-11-27-didban-design.md`) are not in M1, or
 behave differently from what the spec suggests:
@@ -102,11 +102,11 @@ behave differently from what the spec suggests:
 - **Log fixtures.** The parsers and error grouping are tested against
   fixtures in `testdata/logs/` that were derived from the documented log
   formats, not captured from production. After the first deploy, check them
-  against real Afraz, Gunicorn, Celery and nginx logs, and update the fixtures
+  against real MyApp, Gunicorn, Celery and nginx logs, and update the fixtures
   where they differ.
 - **Actions (§7.5).** Force-recreating a service is not an action: it needs
   the Compose files, which Didban never reads. Only the ISI variant of the
-  ScholarAtlas sync is in the list; add the others in
+  Analytics sync is in the list; add the others in
   `internal/agent/actions/catalog.go`. The output of a run is cut at 64 KB, and
   a command that outlives its 30 minute limit is abandoned, not killed (Docker
   cannot signal an exec). The agent forgets finished runs after its own restart,

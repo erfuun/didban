@@ -28,8 +28,8 @@ is "replace the binary, replace the image, restart".
     sudo docker compose --env-file /etc/didban/compose.env -f deploy/compose.yml up -d
     ```
 
-4. **Repeat on `risdb`** if you added it, using the binary built with
-   `TAGS=noexec` (see [Add risdb](add-risdb.md)).
+4. **Repeat on `db`** if you added it, using the binary built with
+   `TAGS=noexec` (see [Add a database host](add-db.md)).
 5. **Smoke test.** Open the UI, check that every host is reporting, and run
    `sudo systemctl restart didban-agent`: within 30 seconds the Overview shows
    the host reachable again, without restarting the hub.

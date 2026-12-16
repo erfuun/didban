@@ -79,10 +79,10 @@ func (f *fx) tick(d time.Duration, hosts ...collect.HostState) {
 
 // down is a host whose web container is not running.
 func down() collect.HostState {
-	return up("risweb", snapOf(ctr("afraz-prod", "web", "exited")))
+	return up("web", snapOf(ctr("myapp-prod", "web", "exited")))
 }
 
-func healthy() collect.HostState { return up("risweb", snapOf(ctr("afraz-prod", "web", "running"))) }
+func healthy() collect.HostState { return up("web", snapOf(ctr("myapp-prod", "web", "running"))) }
 
 func TestFiresAfterItHeldThenStaysQuietThenRecoversOnce(t *testing.T) {
 	f := newFx(t)
@@ -99,7 +99,7 @@ func TestFiresAfterItHeldThenStaysQuietThenRecoversOnce(t *testing.T) {
 		t.Fatalf("messages = %d, want 1", f.notif.count())
 	}
 	msg := f.notif.last()
-	for _, want := range []string{"🔴", "1 alert firing", `<a href="https://hub.example:8443/apps/afraz-prod/web">Afraz · web is not running (exited)</a>`} {
+	for _, want := range []string{"🔴", "1 alert firing", `<a href="https://hub.example:8443/apps/myapp-prod/web">MyApp · web is not running (exited)</a>`} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message lacks %q:\n%s", want, msg)
 		}
@@ -147,8 +147,8 @@ func TestRepeatsAStillFiringAlertAtMostEveryTwoHours(t *testing.T) {
 
 func TestSimultaneousAlertsShareOneMessage(t *testing.T) {
 	f := newFx(t)
-	s := snapOf(ctr("afraz-prod", "web", "exited"), ctr("afraz-prod", "celery", "exited"), ctr("scholaratlas-prod", "worker", "exited"))
-	h := up("risweb", s)
+	s := snapOf(ctr("myapp-prod", "web", "exited"), ctr("myapp-prod", "celery", "exited"), ctr("analytics-prod", "worker", "exited"))
+	h := up("web", s)
 	f.tick(0, h)
 	f.tick(time.Minute, h)
 	if f.notif.count() != 1 {
@@ -301,7 +301,7 @@ func TestTitleChangesDoNotAnnounceAgain(t *testing.T) {
 	disk := func(pct uint64) collect.HostState {
 		s := snapOf()
 		s.Host.Disks = []agentapi.Disk{{Mount: "/", Total: 100, Used: pct}}
-		return up("risweb", s)
+		return up("web", s)
 	}
 	f.tick(0, disk(90))
 	if f.notif.count() != 1 {
@@ -356,7 +356,7 @@ func TestMuteUntilResolvedSilencesTheRecoveryAndEndsThere(t *testing.T) {
 	f := newFx(t)
 	f.tick(0, down())
 	f.tick(time.Minute, down())
-	key := "service-down:risweb:afraz-prod-web-1"
+	key := "service-down:web:myapp-prod-web-1"
 	if err := f.st.SaveMute(f.ctx, store.Mute{Kind: store.MuteAlert, Target: key, UntilResolved: true, CreatedAt: f.now}); err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestMuteUntilResolvedSilencesTheRecoveryAndEndsThere(t *testing.T) {
 func TestNewErrorIsAnnouncedOnceAndRecorded(t *testing.T) {
 	f := newFx(t)
 	f.eng.Event(f.ctx, Event{Key: "new-error:12", Rule: RuleNewError, Severity: Warning,
-		Title: "Afraz · web: KeyError: 'org_unit'", Link: "/errors/12"})
+		Title: "MyApp · web: KeyError: 'org_unit'", Link: "/errors/12"})
 	f.tick(15*time.Second, healthy())
 	if f.notif.count() != 1 {
 		t.Fatalf("messages = %d", f.notif.count())
@@ -437,15 +437,15 @@ func TestEventQueueIsBounded(t *testing.T) {
 
 func TestAgentLostSuppressesTheRestAndRecovers(t *testing.T) {
 	f := newFx(t)
-	gone := collect.HostState{Name: "risdb", Reachable: false, LastSeen: f.now.Add(-time.Hour), Snapshot: snapOf(ctr("x-prod", "db", "exited"))}
+	gone := collect.HostState{Name: "db", Reachable: false, LastSeen: f.now.Add(-time.Hour), Snapshot: snapOf(ctr("x-prod", "db", "exited"))}
 	f.tick(0, gone)
 	if f.notif.count() != 1 {
 		t.Fatalf("silent for an hour fires at once: %d", f.notif.count())
 	}
-	if m := f.notif.last(); !strings.Contains(m, "risdb: the agent is not reachable") || strings.Contains(m, "not running") {
+	if m := f.notif.last(); !strings.Contains(m, "db: the agent is not reachable") || strings.Contains(m, "not running") {
 		t.Errorf("only the agent alert, not what its stale data says:\n%s", m)
 	}
-	back := up("risdb", snapOf())
+	back := up("db", snapOf())
 	back.LastSeen = f.now
 	f.tick(15*time.Second, back)
 	if !strings.Contains(f.notif.last(), "Recovered") {
@@ -455,10 +455,10 @@ func TestAgentLostSuppressesTheRestAndRecovers(t *testing.T) {
 
 func TestHeartbeatText(t *testing.T) {
 	f := newFx(t)
-	db := dbHost(agentapi.Postgres{Up: true}, svc("afraz-backup-full.service", "inactive", "success", f.now.Add(-5*time.Hour)))
+	db := dbHost(agentapi.Postgres{Up: true}, backupSvc("backup-full.service", "inactive", "success", f.now.Add(-5*time.Hour)))
 	in := Input{Now: f.now, Hosts: []collect.HostState{healthy(), db}, AppLabel: label}
 	text := f.eng.HeartbeatText(f.ctx, in, HeartbeatExtra{NewErrors24h: 3})
-	for _, want := range []string{"🟢", "Didban daily summary", "Hosts: 2 of 2 reporting", "Services: 1 of 1 running", "Alerts: none firing", "Backups: risdb: last success 5 h ago", "Errors: 3 new in the last 24 h"} {
+	for _, want := range []string{"🟢", "Didban daily summary", "Hosts: 2 of 2 reporting", "Services: 1 of 1 running", "Alerts: none firing", "Backups: db: last success 5 h ago", "Errors: 3 new in the last 24 h"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("summary lacks %q:\n%s", want, text)
 		}
@@ -467,14 +467,14 @@ func TestHeartbeatText(t *testing.T) {
 	noBackups := dbHost(agentapi.Postgres{Up: true})
 	in.Hosts = []collect.HostState{healthy(), noBackups}
 	text = f.eng.HeartbeatText(f.ctx, in, HeartbeatExtra{})
-	if !strings.Contains(text, "🟠") || !strings.Contains(text, "Backups: risdb: No backups configured") {
+	if !strings.Contains(text, "🟠") || !strings.Contains(text, "Backups: db: No backups configured") {
 		t.Errorf("no backup units is flagged:\n%s", text)
 	}
 
 	f.tick(0, down())
 	f.tick(time.Minute, down())
 	text = f.eng.HeartbeatText(f.ctx, Input{Now: f.now, Hosts: []collect.HostState{down()}, AppLabel: label}, HeartbeatExtra{})
-	if !strings.Contains(text, "🔴") || !strings.Contains(text, "Alerts: 1 firing") || !strings.Contains(text, "Afraz · web is not running") {
+	if !strings.Contains(text, "🔴") || !strings.Contains(text, "Alerts: 1 firing") || !strings.Contains(text, "MyApp · web is not running") {
 		t.Errorf("firing alerts are listed:\n%s", text)
 	}
 	// A host without a database has no backups line.
@@ -567,8 +567,8 @@ func TestAlertsThatFireInDifferentTicksAreSeparateMessages(t *testing.T) {
 	f := newFx(t)
 	s := snapOf()
 	s.Host.Disks = []agentapi.Disk{{Mount: "/", Total: 100, Used: 97}} // no hold: fires at once
-	s.Containers = []agentapi.Container{ctr("afraz-prod", "web", "exited")}
-	h := up("risweb", s)
+	s.Containers = []agentapi.Container{ctr("myapp-prod", "web", "exited")}
+	h := up("web", s)
 	f.tick(0, h)
 	f.tick(time.Minute, h)
 	if f.notif.count() != 2 {

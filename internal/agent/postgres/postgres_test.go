@@ -27,7 +27,7 @@ func testDir(t *testing.T) string {
 func admin(t *testing.T, dir string) *pgx.Conn {
 	t.Helper()
 	cc, _ := pgx.ParseConfig("")
-	cc.Host, cc.User, cc.Database, cc.Port = dir, "postgres", "afraz", 5432
+	cc.Host, cc.User, cc.Database, cc.Port = dir, "postgres", "myapp", 5432
 	cc.TLSConfig, cc.Fallbacks = nil, nil
 	c, err := pgx.ConnectConfig(context.Background(), cc)
 	if err != nil {
@@ -88,24 +88,24 @@ func TestCollectSeesRealActivity(t *testing.T) {
 	if got.WaitingLocks < 1 {
 		t.Errorf("waiting locks = %d", got.WaitingLocks)
 	}
-	if got.LongestQuery == nil || got.LongestQuery.DurationSec < 0.5 || got.LongestQuery.Database != "afraz" ||
+	if got.LongestQuery == nil || got.LongestQuery.DurationSec < 0.5 || got.LongestQuery.Database != "myapp" ||
 		!strings.Contains(got.LongestQuery.Query, "UPDATE didban_t") {
 		t.Errorf("longest query = %+v", got.LongestQuery)
 	}
 	if got.LongestXact == nil || got.LongestXact.DurationSec < 0.5 {
 		t.Errorf("longest xact = %+v", got.LongestXact)
 	}
-	var afraz *agentapi.PGDatabase
+	var myapp *agentapi.PGDatabase
 	for i, d := range got.Databases {
 		if d.Name == "template0" || d.Name == "template1" {
 			t.Errorf("template database listed: %s", d.Name)
 		}
-		if d.Name == "afraz" {
-			afraz = &got.Databases[i]
+		if d.Name == "myapp" {
+			myapp = &got.Databases[i]
 		}
 	}
-	if afraz == nil || afraz.SizeBytes <= 0 || afraz.CacheHitRatio < 0 || afraz.CacheHitRatio > 1 {
-		t.Errorf("afraz = %+v", afraz)
+	if myapp == nil || myapp.SizeBytes <= 0 || myapp.CacheHitRatio < 0 || myapp.CacheHitRatio > 1 {
+		t.Errorf("myapp = %+v", myapp)
 	}
 	// The collector's own session must not count itself.
 	if got.Connections["active"] > 1 {
@@ -175,9 +175,9 @@ func TestCollectCannotWrite(t *testing.T) {
 		`CREATE TABLE IF NOT EXISTS didban_t (id int PRIMARY KEY, secret text)`); err != nil {
 		t.Fatal(err)
 	}
-	// The table is in database afraz, so connect there to prove the role is
+	// The table is in database myapp, so connect there to prove the role is
 	// denied rather than the table being absent.
-	cc, err := (Config{SocketDir: dir, User: "didban", Database: "afraz"}).connConfig()
+	cc, err := (Config{SocketDir: dir, User: "didban", Database: "myapp"}).connConfig()
 	if err != nil {
 		t.Fatal(err)
 	}

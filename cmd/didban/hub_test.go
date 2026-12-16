@@ -27,13 +27,13 @@ import (
 )
 
 func TestCheckListen(t *testing.T) {
-	for _, addr := range []string{"192.168.51.0", "192.168.51.33:", "", "tcp:1.2.3.4:80"} {
+	for _, addr := range []string{"192.168.51.0", "192.0.2.10:", "", "tcp:1.2.3.4:80"} {
 		if err := checkListen(addr); err == nil {
 			t.Errorf("checkListen(%q) = nil, want an error", addr)
 		}
 	}
 	// Wildcards are fine inside the container namespace.
-	for _, addr := range []string{"192.168.51.33:8443", "0.0.0.0:8443", "[::]:8443", ":8443", "[::1]:8443"} {
+	for _, addr := range []string{"192.0.2.10:8443", "0.0.0.0:8443", "[::]:8443", ":8443", "[::1]:8443"} {
 		if err := checkListen(addr); err != nil {
 			t.Errorf("checkListen(%q) = %v", addr, err)
 		}
@@ -45,7 +45,7 @@ func writeHubConfig(t *testing.T, listen string) (path string, cfg config.Hub) {
 	t.Helper()
 	dir := t.TempDir()
 	keys := filepath.Join(dir, "pki")
-	if err := pki.Init(keys, net.ParseIP("127.0.0.1"), []pki.AgentSpec{{Name: "risweb"}}); err != nil {
+	if err := pki.Init(keys, net.ParseIP("127.0.0.1"), []pki.AgentSpec{{Name: "web"}}); err != nil {
 		t.Fatal(err)
 	}
 	k := func(name string) string { return filepath.Join(keys, name) }
@@ -56,7 +56,7 @@ func writeHubConfig(t *testing.T, listen string) (path string, cfg config.Hub) {
 		"loki_url": "http://127.0.0.1:1",
 		"web_tls":  map[string]string{"cert": k("hub-web.crt"), "key": k("hub-web.key")},
 		"pki":      map[string]string{"ca": k("ca.crt"), "cert": k("hub-client.crt"), "key": k("hub-client.key")},
-		"agents":   []map[string]string{{"name": "risweb", "address": "tcp:127.0.0.1:1"}},
+		"agents":   []map[string]string{{"name": "web", "address": "tcp:127.0.0.1:1"}},
 	}
 	b, _ := json.Marshal(raw)
 	path = filepath.Join(dir, "hub.json")
@@ -147,7 +147,7 @@ func TestRunHubServesTLSAndStopsStreamsOnCancel(t *testing.T) {
 	}
 	_ = st.Close()
 
-	req, _ := http.NewRequest(http.MethodGet, base+"/api/live/logs?host=risweb", nil)
+	req, _ := http.NewRequest(http.MethodGet, base+"/api/live/logs?host=web", nil)
 	req.AddCookie(&http.Cookie{Name: "didban_session", Value: base64.RawURLEncoding.EncodeToString(raw)})
 	stream, err := client.Do(req)
 	if err != nil {

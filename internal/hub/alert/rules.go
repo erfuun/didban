@@ -69,7 +69,7 @@ type Condition struct {
 	Key      string
 	Rule     string
 	Title    string
-	Link     string // a path on the hub, such as /hosts/risweb
+	Link     string // a path on the hub, such as /hosts/web
 	Severity Severity
 	Hold     time.Duration
 }
@@ -416,7 +416,7 @@ func (e *Evaluator) backupConditions(in Input, h collect.HostState) []Condition 
 	var newest time.Time
 	haveUnits := false
 	for _, u := range h.Units {
-		if u.Kind != "service" || !agentapi.IsBackupUnit(u.Name) {
+		if u.Kind != "service" || !u.Backup {
 			continue
 		}
 		haveUnits = true

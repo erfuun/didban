@@ -28,7 +28,7 @@ func TestComposePublishesOnlyOnExplicitHostIP(t *testing.T) {
 		ip           string
 		allowVarPort bool
 	}{
-		{"deploy/compose.yml", "192.168.51.33", false},
+		{"deploy/compose.yml", "192.0.2.10", false},
 		{"deploy/dev/compose.yml", "127.0.0.1", true},
 	} {
 		ports, err := checkCompose(readDeploy(t, c.file), c.ip, c.allowVarPort)

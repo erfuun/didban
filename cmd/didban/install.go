@@ -67,7 +67,7 @@ func runInstall(sys *install.Sys, args []string, stderr io.Writer) int {
 		fs := flag.NewFlagSet("install hub", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		hubIP := fs.String("hub-ip", "", "IP address of this host that the UI is published on (required)")
-		name := fs.String("name", "risweb", "name of the agent on this host")
+		name := fs.String("name", "web", "name of the agent on this host")
 		image := fs.String("image", "", "hub image (default: the release image of this version, or didban:local for a dev build)")
 		tz := fs.String("timezone", "UTC", "IANA time zone of the daily summary")
 		skip := fs.Bool("skip-password", false, "do not ask for the admin password")

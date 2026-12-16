@@ -45,10 +45,10 @@ func TestInspectJSONNeverDecodesEnv(t *testing.T) {
 
 func TestMapInspectReadsComposeLabels(t *testing.T) {
 	c := mapInspect(loadInspect(t))
-	if c.Project != "afraz-prod" || c.Service != "web" {
+	if c.Project != "myapp-prod" || c.Service != "web" {
 		t.Fatalf("project/service = %q/%q", c.Project, c.Service)
 	}
-	if c.Name != "afraz-prod-web-1" {
+	if c.Name != "myapp-prod-web-1" {
 		t.Fatalf("name = %q", c.Name)
 	}
 	if c.ID != "0123456789ab" {
@@ -75,13 +75,13 @@ func TestMapInspectWithoutHealthcheck(t *testing.T) {
 
 func TestRevisionFromImage(t *testing.T) {
 	cases := map[string]string{
-		"afraz:0d8d039c982f5b6a7e1c2d3f4a5b6c7d8e9f0a1b": "0d8d039c982f5b6a7e1c2d3f4a5b6c7d8e9f0a1b",
-		"scholaratlas:abc1234":                           "abc1234",
-		"redis:7-alpine":                                 "",
-		"nginx":                                          "",
-		"localhost:5000/app":                             "",
-		"registry:5000/app:abc1234":                      "abc1234",
-		"app:abc123":                                     "",
+		"myapp:0d8d039c982f5b6a7e1c2d3f4a5b6c7d8e9f0a1b": "0d8d039c982f5b6a7e1c2d3f4a5b6c7d8e9f0a1b",
+		"analytics:abc1234":         "abc1234",
+		"redis:7-alpine":            "",
+		"nginx":                     "",
+		"localhost:5000/app":        "",
+		"registry:5000/app:abc1234": "abc1234",
+		"app:abc123":                "",
 	}
 	for image, want := range cases {
 		if got := revisionFromImage(image); got != want {

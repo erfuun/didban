@@ -36,7 +36,7 @@ func TestRunUnknownCommandExits2(t *testing.T) {
 func TestKeysInitCreatesFiles(t *testing.T) {
 	dir := t.TempDir() + "/pki"
 	var out, errb bytes.Buffer
-	args := []string{"keys", "init", "-out", dir, "-hub-ip", "192.168.51.33", "-agent", "risweb", "-agent", "risdb=10.0.200.42"}
+	args := []string{"keys", "init", "-out", dir, "-hub-ip", "192.0.2.10", "-agent", "web", "-agent", "db=198.51.100.20"}
 	if code := run(args, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
@@ -51,7 +51,7 @@ func TestKeysInitUsageErrors(t *testing.T) {
 		{"keys", "bogus"},
 		{"keys", "init"},
 		{"keys", "init", "-out", "x", "-hub-ip", "nope"},
-		{"keys", "init", "-out", "x", "-hub-ip", "192.168.51.33", "-agent", "a=notip"},
+		{"keys", "init", "-out", "x", "-hub-ip", "192.0.2.10", "-agent", "a=notip"},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(args, &out, &errb); code != 2 {
@@ -104,23 +104,23 @@ func TestUserSetPasswordRejectsShortAndUsage(t *testing.T) {
 func TestKeysAddAgentCommand(t *testing.T) {
 	dir := t.TempDir()
 	var out, errb bytes.Buffer
-	if code := cmdKeys([]string{"init", "-out", dir, "-hub-ip", "192.168.51.33", "-agent", "risweb"}, &out, &errb); code != 0 {
+	if code := cmdKeys([]string{"init", "-out", dir, "-hub-ip", "192.0.2.10", "-agent", "web"}, &out, &errb); code != 0 {
 		t.Fatalf("init: %d %s", code, errb.String())
 	}
 	out.Reset()
-	if code := cmdKeys([]string{"add-agent", "-dir", dir, "-agent", "risdb=10.0.200.42"}, &out, &errb); code != 0 {
+	if code := cmdKeys([]string{"add-agent", "-dir", dir, "-agent", "db=198.51.100.20"}, &out, &errb); code != 0 {
 		t.Fatalf("add-agent: %d %s", code, errb.String())
 	}
-	if !strings.Contains(out.String(), "agent-risdb.crt") {
+	if !strings.Contains(out.String(), "agent-db.crt") {
 		t.Errorf("out = %q", out.String())
 	}
-	for _, f := range []string{"agent-risdb.crt", "agent-risdb.key"} {
+	for _, f := range []string{"agent-db.crt", "agent-db.key"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Error(err)
 		}
 	}
 	errb.Reset()
-	if code := cmdKeys([]string{"add-agent", "-dir", dir, "-agent", "risdb"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "refusing to overwrite") {
+	if code := cmdKeys([]string{"add-agent", "-dir", dir, "-agent", "db"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "refusing to overwrite") {
 		t.Errorf("repeat: %d %q", code, errb.String())
 	}
 	for _, args := range [][]string{

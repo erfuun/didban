@@ -6,7 +6,7 @@ little as possible on the hosts.
 ## Network
 
 - **LAN only.** The compose file publishes the hub on one explicit address
-  (`192.168.51.33:8443`), never `0.0.0.0`, and a test (`internal/deploycheck`)
+  (`192.0.2.10:8443`), never `0.0.0.0`, and a test (`internal/deploycheck`)
   fails the build if a `ports:` entry in the deploy files binds anything else.
   Docker-published ports bypass UFW, so the bind address is the boundary.
 - **TLS only.** The hub's web certificate is signed by Didban's own CA.
@@ -32,11 +32,11 @@ little as possible on the hosts.
 
 - The **hub** container holds no Docker socket and no host mounts beyond its
   data volume, its certificates and the agent socket.
-- The **risweb agent** runs as the `didban` user, in the `docker` group. That
+- The **web agent** runs as the `didban` user, in the `docker` group. That
   group is root-equivalent through the Docker socket (the same trust level as
   an existing log shipper), and Didban does not change that. What Didban
   limits is what the *agent program* will do when asked.
-- The **risdb agent** runs as an unprivileged user with read access to
+- The **db agent** runs as an unprivileged user with read access to
   journald and the `pg_monitor` PostgreSQL role, and is built without command
   execution.
 

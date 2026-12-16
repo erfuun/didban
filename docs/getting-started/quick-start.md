@@ -60,7 +60,7 @@ fresh timestamps, so errors and tracebacks keep arriving.
     The dev agent runs as root and mounts the Docker socket and `/proc`
     read-only (`proc_root` is `/host/proc`). That is for Docker Desktop only.
     Production runs the agent as the `didban` user; see
-    [Install on risweb](../operations/install.md).
+    [Install the hub](../operations/install.md).
 
 ## Working on the UI
 

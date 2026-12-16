@@ -1,5 +1,5 @@
 [Unit]
-Description=Didban agent (risdb)
+Description=Didban agent (database)
 After=postgresql.service network-online.target
 Wants=network-online.target
 

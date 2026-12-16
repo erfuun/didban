@@ -24,8 +24,8 @@ func (f fakeLister) Units(context.Context) ([]agentapi.Unit, error) { return f.u
 func TestStreamsOfferServiceUnitsAlwaysRunning(t *testing.T) {
 	s, err := New(fakeLister{us: []agentapi.Unit{
 		{Name: "postgresql@16-main.service", Kind: "service", Active: "active"},
-		{Name: "afraz-backup-full.service", Kind: "service", Active: "inactive"},
-		{Name: "afraz-backup-full.timer", Kind: "timer", Active: "active"},
+		{Name: "backup-full.service", Kind: "service", Active: "inactive"},
+		{Name: "backup-full.timer", Kind: "timer", Active: "active"},
 		{Name: "-evil.service", Kind: "service"},
 		{Name: "bad name.service", Kind: "service"},
 	}})
@@ -52,7 +52,7 @@ func TestStreamsOfferServiceUnitsAlwaysRunning(t *testing.T) {
 func TestLabel(t *testing.T) {
 	for in, want := range map[string]string{
 		"postgresql@16-main.service":          "postgresql-16-main",
-		"Afraz-Backup_full.service":           "afraz-backup_full",
+		"MyApp-Backup_full.service":           "myapp-backup_full",
 		"a:b.service":                         "a-b",
 		strings.Repeat("x", 100) + ".service": strings.Repeat("x", 63),
 	} {
@@ -152,7 +152,7 @@ func TestLogsRunsTheCommandAndParses(t *testing.T) {
 	s, _ := New(fakeLister{})
 	s.Bin = bin
 	since := time.UnixMicro(1000001).UTC()
-	lines, errs := s.Logs(context.Background(), "unit:afraz-backup-full.service", since, false)
+	lines, errs := s.Logs(context.Background(), "unit:backup-full.service", since, false)
 	got, err := drain(t, lines, errs)
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestLogsRunsTheCommandAndParses(t *testing.T) {
 		t.Errorf("lines = %+v", got)
 	}
 	rec, _ := os.ReadFile(argsFile)
-	if !strings.Contains(string(rec), "--unit=afraz-backup-full.service") || !strings.Contains(string(rec), "--since=1970-01-01 00:00:01.000001 UTC") {
+	if !strings.Contains(string(rec), "--unit=backup-full.service") || !strings.Contains(string(rec), "--since=1970-01-01 00:00:01.000001 UTC") {
 		t.Errorf("args = %q", rec)
 	}
 }

@@ -42,7 +42,7 @@ func TestPerformanceChecksAndHosts(t *testing.T) {
 	var runs []agentapi.CheckResult
 	for i := 1; i <= 50; i++ {
 		r := agentapi.CheckResult{
-			ID: "afraz-http", Label: "Afraz health", Project: "afraz-prod", Service: "web",
+			ID: "app-http", Label: "MyApp health", Project: "myapp-prod", Service: "web",
 			Status: agentapi.CheckOK, AgeSec: int64((50 - i) * 60),
 			Metrics: map[string]float64{"latency_ms": float64(i * 10)},
 		}
@@ -51,28 +51,28 @@ func TestPerformanceChecksAndHosts(t *testing.T) {
 		}
 		runs = append(runs, r)
 	}
-	if err := e.store.SaveCheckResults(ctx, "risweb", e.now, runs); err != nil {
+	if err := e.store.SaveCheckResults(ctx, "web", e.now, runs); err != nil {
 		t.Fatal(err)
 	}
-	e.state.SetChecks("risweb", runs[:1], e.now)
+	e.state.SetChecks("web", runs[:1], e.now)
 
 	// Two host samples, CPU 20 and 80.
 	for i, cpu := range []float64{20, 80} {
 		snap := hostSnap()
 		snap.Host.CPUPercent = cpu
 		snap.Time = e.now.Add(-time.Duration(2-i) * time.Minute)
-		if err := e.store.SaveSnapshot(ctx, "risweb", snap); err != nil {
+		if err := e.store.SaveSnapshot(ctx, "web", snap); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e.state.Set("risweb", hostSnap(), e.now)
+	e.state.Set("web", hostSnap(), e.now)
 
 	p := decode[perfWire](t, e.get("/api/performance?range=1h"), http.StatusOK)
 	if p.Range != "1h" || len(p.Checks) != 1 || len(p.Hosts) != 1 {
 		t.Fatalf("perf = %+v", p)
 	}
 	c := p.Checks[0]
-	if c.Host != "risweb" || c.Label != "Afraz health" || c.Project != "afraz-prod" || c.Service != "web" {
+	if c.Host != "web" || c.Label != "MyApp health" || c.Project != "myapp-prod" || c.Service != "web" {
 		t.Errorf("identity = %+v", c)
 	}
 	if c.Runs != 50 || c.Failures != 1 || c.Availability != 98 {
@@ -87,7 +87,7 @@ func TestPerformanceChecksAndHosts(t *testing.T) {
 	}
 
 	h := p.Hosts[0]
-	if h.Host != "risweb" || !h.Reachable || h.NumCPU != 4 || h.Basis != "raw" {
+	if h.Host != "web" || !h.Reachable || h.NumCPU != 4 || h.Basis != "raw" {
 		t.Errorf("host = %+v", h)
 	}
 	if h.CPU.N != 2 || h.CPU.Avg != 50 || h.CPU.P50 != 20 || h.CPU.P99 != 80 || h.CPU.Max != 80 {
@@ -113,7 +113,7 @@ func TestPerformanceDefaultsAndRanges(t *testing.T) {
 
 func TestPerformanceLongRangeSaysAveraged(t *testing.T) {
 	e := newEnv(t)
-	e.state.Set("risweb", hostSnap(), e.now)
+	e.state.Set("web", hostSnap(), e.now)
 	for _, c := range []struct{ rng, basis string }{{"24h", "raw"}, {"7d", "avg5m"}, {"30d", "avg5m"}} {
 		p := decode[perfWire](t, e.get("/api/performance?range="+c.rng), http.StatusOK)
 		if len(p.Hosts) != 1 || p.Hosts[0].Basis != c.basis {

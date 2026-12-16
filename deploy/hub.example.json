@@ -11,15 +11,14 @@
     "cert": "/etc/didban/hub-client.crt",
     "key": "/etc/didban/hub-client.key"
   },
-  "public_url": "https://192.168.51.33:8443",
-  "timezone": "Asia/Tehran",
+  "public_url": "https://192.0.2.10:8443",
+  "timezone": "UTC",
   "heartbeat_at": "08:00",
   "agents": [
-    { "name": "risweb", "address": "unix:/run/didban/agent.sock" }
+    { "name": "web", "address": "unix:/run/didban/agent.sock" }
   ],
   "apps": [
-    { "project": "afraz-prod", "label": "Afraz" },
-    { "project": "scholaratlas-prod", "label": "ScholarAtlas" },
+    { "project": "myapp", "label": "My App" },
     { "project": "didban", "label": "Didban" }
   ]
 }

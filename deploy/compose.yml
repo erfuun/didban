@@ -1,4 +1,4 @@
-# Production hub on risweb. The hub binds 0.0.0.0 inside its container; the
+# Production hub on the primary host. The hub binds 0.0.0.0 inside its container; the
 # host-level exposure is this publish, which must name an explicit host IP
 # (checked by internal/deploycheck).
 name: didban
@@ -13,7 +13,7 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "192.168.51.33:8443:8443"
+      - "192.0.2.10:8443:8443"
     # Lets the nonroot hub open the agent socket (0660, group didban).
     group_add: ["${DIDBAN_AGENT_GID:?set DIDBAN_AGENT_GID to the didban group id}"]
     volumes:

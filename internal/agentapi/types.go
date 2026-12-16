@@ -129,11 +129,12 @@ const MaxCheckDetail = 16 << 10
 // Unit is the state of one systemd unit, served in a list by GET /v1/units.
 // A time that never happened is the zero time.
 type Unit struct {
-	Name        string `json:"name"` // full unit name, e.g. afraz-backup-full.service
+	Name        string `json:"name"` // full unit name, e.g. backup-full.service
 	Kind        string `json:"kind"` // service, timer or other
 	Description string `json:"description"`
-	Active      string `json:"active"` // ActiveState: active, inactive, failed, activating, ...
-	Sub         string `json:"sub"`    // SubState: running, dead, failed, waiting, ...
+	Backup      bool   `json:"backup,omitempty"` // true when the unit matches checks.backups on the agent
+	Active      string `json:"active"`           // ActiveState: active, inactive, failed, activating, ...
+	Sub         string `json:"sub"`              // SubState: running, dead, failed, waiting, ...
 	// Result is a service's outcome of its last run: success, exit-code,
 	// timeout, signal, ... Empty for other kinds.
 	Result      string    `json:"result"`

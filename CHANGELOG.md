@@ -38,7 +38,7 @@ whose `## [x.y.z]` section is missing.
   the landing page by the Pages workflow, and CI runs `mkdocs build --strict`.
 
 ### Changed
-- `docs/operations/install.md` is split into install, add-risdb, Telegram
+- `docs/operations/install.md` is split into install, add-db, Telegram
   alerts, checks and named actions pages, plus new upgrade and
   troubleshooting pages.
 
@@ -51,9 +51,9 @@ First release. Nothing has run on the production hosts yet: deploy with
 ### Added
 - M1: agent, hub, Docker log collection, error groups, and the Overview, App,
   Service, Logs, Errors and Host screens; UI built on SakaniUI.
-- M2 risweb checks: HTTP and certificate, RabbitMQ queues, runner units and
+- M2 web checks: HTTP and certificate, RabbitMQ queues, runner units and
   the Django exec checks, shown on Overview, App, Service and Host screens.
-- M3 `risdb` agent: systemd unit states, PostgreSQL statistics over the local
+- M3 `db` agent: systemd unit states, PostgreSQL statistics over the local
   socket, journald logs of service units (read with `journalctl` and a fixed
   argument list; the `nojournal` build tag removes it), and the PostgreSQL and
   backup checks. Database page, a Units panel on the host page, and unit logs
@@ -66,8 +66,8 @@ First release. Nothing has run on the production hosts yet: deploy with
   summary. Alerts and Settings pages (Telegram target, thresholds, change
   password); the bot token and proxy credentials are write-only. New hub config
   fields `public_url`, `timezone` and `heartbeat_at`.
-- M5 named actions: a fixed list compiled into the risweb agent (restart a
-  service, rebuild the search index, sync ScholarAtlas), off unless the agent
+- M5 named actions: a fixed list compiled into the web agent (restart a
+  service, rebuild the search index, sync Analytics), off unless the agent
   config says `actions: true`. An Actions page with a confirmation that names
   what will run, live output, run history, an audit row per run, and a Telegram
   notice when a run ends. The `noexec` build removes it.

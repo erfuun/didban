@@ -69,7 +69,7 @@ func (l *lazySettings) SaveThresholds(ctx context.Context, th alert.Thresholds) 
 }
 
 func firingAlert(key, rule string) alert.Firing {
-	return alert.Firing{Key: key, Rule: rule, Title: "Afraz · web is not running (exited)", Link: "/apps/afraz-prod/web",
+	return alert.Firing{Key: key, Rule: rule, Title: "MyApp · web is not running (exited)", Link: "/apps/myapp-prod/web",
 		Severity: alert.Critical, Since: time.Now().Add(-time.Hour).UTC().Truncate(time.Second)}
 }
 
@@ -91,11 +91,11 @@ func TestAlertsListShapesAndEmptyArrays(t *testing.T) {
 }
 
 func TestAlertsListContent(t *testing.T) {
-	f := firingAlert("service-down:risweb:afraz-prod-web-1", alert.RuleServiceDown)
+	f := firingAlert("service-down:web:myapp-prod-web-1", alert.RuleServiceDown)
 	f.Muted = true
 	e := alertEnv(t, f)
 	ctx := context.Background()
-	id, _ := e.store.AddAlertRecord(ctx, store.AlertRecord{Key: "k", Rule: alert.RuleDisk, Title: "risweb: / is 91% full", Link: "/hosts/risweb", Severity: "warning", FiredAt: e.now.Add(-2 * time.Hour)})
+	id, _ := e.store.AddAlertRecord(ctx, store.AlertRecord{Key: "k", Rule: alert.RuleDisk, Title: "web: / is 91% full", Link: "/hosts/web", Severity: "warning", FiredAt: e.now.Add(-2 * time.Hour)})
 	_ = e.store.ResolveAlertRecord(ctx, id, e.now.Add(-time.Hour))
 	_, _ = e.store.AddAlertRecord(ctx, store.AlertRecord{Key: "e", Rule: alert.RuleNewError, Title: "KeyError", Link: "/errors/1", Severity: "warning", Event: true, FiredAt: e.now.Add(-time.Minute)})
 	_ = e.store.SaveMute(ctx, store.Mute{Kind: store.MuteRule, Target: alert.RuleDisk, Until: e.now.Add(time.Hour), CreatedAt: e.now})
@@ -142,7 +142,7 @@ func TestAlertsDeliveryStates(t *testing.T) {
 }
 
 func TestMutingRulesAndAlerts(t *testing.T) {
-	key := "service-down:risweb:afraz-prod-web-1"
+	key := "service-down:web:myapp-prod-web-1"
 	e := alertEnv(t, firingAlert(key, alert.RuleServiceDown))
 	post := func(path, body string) *http.Response { return e.do("POST", path, body) }
 	status := func(resp *http.Response) int { return resp.StatusCode }
@@ -259,7 +259,7 @@ func TestTelegramPutValidationAndKeepingSecrets(t *testing.T) {
 
 func TestThresholdsPut(t *testing.T) {
 	e := alertEnv(t)
-	got := decode[alert.Thresholds](t, e.do("PUT", "/api/settings/thresholds", `{"diskPercent":90,"ignoreServices":["afraz-prod/migrate"]}`), http.StatusOK)
+	got := decode[alert.Thresholds](t, e.do("PUT", "/api/settings/thresholds", `{"diskPercent":90,"ignoreServices":["myapp-prod/migrate"]}`), http.StatusOK)
 	if got.DiskPercent != 90 || got.RestartCount != 3 || len(got.IgnoreServices) != 1 {
 		t.Errorf("a field left out keeps its default: %+v", got)
 	}

@@ -40,7 +40,7 @@ type HubOptions struct {
 }
 
 // DefaultApps are the Compose projects labelled in the UI when -app is not given.
-var DefaultApps = []AppLabel{{"afraz-prod", "Afraz"}, {"scholaratlas-prod", "ScholarAtlas"}, {"didban", "Didban"}}
+var DefaultApps = []AppLabel{{"didban", "Didban"}}
 
 func (o HubOptions) image(version string) string {
 	if o.Image != "" {
@@ -64,7 +64,7 @@ func (s *Sys) InstallHub(o HubOptions) error {
 		return err
 	}
 	if o.Name == "" {
-		o.Name = "risweb"
+		o.Name = "web"
 	}
 	if len(o.Apps) == 0 {
 		o.Apps = DefaultApps
@@ -111,8 +111,7 @@ func (s *Sys) InstallHub(o HubOptions) error {
 		"listen":    "unix:/run/didban/agent.sock",
 		"proc_root": "/proc",
 		"docker":    true,
-		"actions":   false,
-		"checks":    map[string]any{"http": true, "systemd": true, "exec": true},
+		"checks":    map[string]any{"systemd": true},
 		"tls": map[string]string{
 			"ca":   EtcDir + "/ca.crt",
 			"cert": EtcDir + "/agent-" + o.Name + ".crt",
@@ -238,7 +237,7 @@ func (s *Sys) setAdminPassword(composeArgs []string) {
 	s.logf("\nWARNING  the admin password is not set, so nobody can log in yet. The hub itself is installed.\n         Set it with: sudo docker %s", strings.Join(args, " "))
 }
 
-const composeHubAddr = "192.168.51.33:8443"
+const composeHubAddr = "192.0.2.10:8443"
 
 func (s *Sys) groupID(name string) (string, error) {
 	if s.Root != "" {
@@ -320,10 +319,10 @@ func (s *Sys) writeBundle(r RemoteAgent, hubIP net.IP) error {
 		},
 	}
 	if r.DB {
-		cfg["units"] = []string{"postgresql@*.service", "afraz-pgbackrest-*", "afraz-backup-*"}
+		cfg["units"] = []string{"postgresql@*.service"}
 		cfg["journal"] = true
 		cfg["postgres"] = map[string]string{"socket_dir": "/var/run/postgresql", "user": "didban", "database": "postgres"}
-		cfg["checks"] = map[string]any{"postgres": true, "backups": true}
+		cfg["checks"] = map[string]any{"postgres": true}
 	}
 	cfgJSON, err := jsonBytes(cfg)
 	if err != nil {

@@ -36,25 +36,25 @@ func newAlerting_(t *testing.T) (*alerting, *recNotifier, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	cfg := config.Hub{PublicURL: "https://hub.example:8443", Apps: []config.AppLabel{{Project: "afraz-prod", Label: "Afraz"}}}
+	cfg := config.Hub{PublicURL: "https://hub.example:8443", Apps: []config.AppLabel{{Project: "myapp-prod", Label: "MyApp"}}}
 	a := newAlerting(cfg, st, &collect.State{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := &recNotifier{}
 	a.engine.Notify = n
 	return a, n, st
 }
 
-var webStream = agentapi.Stream{ID: "c", Project: "afraz-prod", Service: "web"}
+var webStream = agentapi.Stream{ID: "c", Project: "myapp-prod", Service: "web"}
 
 func TestNewErrorGroupIsAnnouncedWithAppLabelAndLink(t *testing.T) {
 	a, n, st := newAlerting_(t)
-	g := store.ErrorGroup{ID: 12, Title: "KeyError: 'org_unit'", Project: "afraz-prod"}
+	g := store.ErrorGroup{ID: 12, Title: "KeyError: 'org_unit'", Project: "myapp-prod"}
 	a.onError(g, store.ChangeNew, webStream, time.Now())
 	a.engine.Tick(context.Background(), a.input(time.Now()))
 	if len(n.sent) != 1 {
 		t.Fatalf("messages = %d", len(n.sent))
 	}
 	m := n.sent[0]
-	if !strings.Contains(m, "Afraz · web: KeyError") || !strings.Contains(m, `href="https://hub.example:8443/errors/12"`) {
+	if !strings.Contains(m, "MyApp · web: KeyError") || !strings.Contains(m, `href="https://hub.example:8443/errors/12"`) {
 		t.Errorf("message:\n%s", m)
 	}
 	if recs, _ := st.ListAlertRecords(context.Background(), 5); len(recs) != 1 || !recs[0].Event {
@@ -71,7 +71,7 @@ func TestNewErrorGroupIsAnnouncedWithAppLabelAndLink(t *testing.T) {
 
 func TestOldOccurrencesDoNotAnnounceNewErrors(t *testing.T) {
 	a, n, _ := newAlerting_(t)
-	g := store.ErrorGroup{ID: 1, Title: "t", Project: "afraz-prod"}
+	g := store.ErrorGroup{ID: 1, Title: "t", Project: "myapp-prod"}
 	// A backfill or a replay after an outage: the group is new to the hub, but not news.
 	a.onError(g, store.ChangeNew, webStream, time.Now().Add(-time.Hour))
 	a.onError(g, store.ChangeNone, webStream, time.Now())
@@ -83,7 +83,7 @@ func TestOldOccurrencesDoNotAnnounceNewErrors(t *testing.T) {
 
 func TestErrorBurstFiresFromTheSinkHook(t *testing.T) {
 	a, n, _ := newAlerting_(t)
-	g := store.ErrorGroup{ID: 7, Title: "ValueError", Project: "afraz-prod"}
+	g := store.ErrorGroup{ID: 7, Title: "ValueError", Project: "myapp-prod"}
 	now := time.Now()
 	for i := 0; i < 20; i++ {
 		a.onError(g, store.ChangeNone, webStream, now.Add(-time.Duration(i)*time.Second))
@@ -97,9 +97,9 @@ func TestErrorBurstFiresFromTheSinkHook(t *testing.T) {
 
 func TestAlertInputUsesLiveStateAndLabels(t *testing.T) {
 	a, _, _ := newAlerting_(t)
-	a.state.Register("risweb")
+	a.state.Register("web")
 	in := a.input(time.Now())
-	if len(in.Hosts) != 1 || in.Hosts[0].Name != "risweb" || in.AppLabel("afraz-prod") != "Afraz" || in.AppLabel("other") != "other" {
+	if len(in.Hosts) != 1 || in.Hosts[0].Name != "web" || in.AppLabel("myapp-prod") != "MyApp" || in.AppLabel("other") != "other" {
 		t.Errorf("input = %+v", in)
 	}
 }

@@ -160,7 +160,7 @@ func newFakeAgent(scripts ...chan item) *fakeAgent {
 	}
 }
 
-var webStream = agentapi.Stream{ID: "afraz-prod-web-1", Project: "afraz-prod", Service: "web", Container: "afraz-prod-web-1", Running: true}
+var webStream = agentapi.Stream{ID: "myapp-prod-web-1", Project: "myapp-prod", Service: "web", Container: "myapp-prod-web-1", Running: true}
 
 func (a *fakeAgent) setStreams(s ...agentapi.Stream) {
 	a.mu.Lock()
@@ -226,7 +226,7 @@ type fakeCursors struct {
 func (c *fakeCursors) get(stream string) store.Cursor {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.cur["risweb/"+stream]
+	return c.cur["web/"+stream]
 }
 
 func (c *fakeCursors) drainSaves() {
@@ -329,7 +329,7 @@ func newHarness(t *testing.T, agent *fakeAgent) *harness {
 		log:     &syncBuffer{},
 	}
 	h.p = &Puller{
-		Agent:     Agent{Name: "risweb", API: agent},
+		Agent:     Agent{Name: "web", API: agent},
 		Cursors:   h.cursors,
 		Sink:      h.sink,
 		Now:       h.clock.Now,
@@ -450,7 +450,7 @@ func TestPullerFirstRunBackfillsOneHour(t *testing.T) {
 func TestPullerRecordsOutageAfterGap(t *testing.T) {
 	agent := newFakeAgent()
 	h := newHarness(t, agent)
-	h.cursors.cur["risweb/"+webStream.ID] = store.Cursor{Time: t0.Add(-6 * time.Minute), SameTimeCount: 1, ConnectedAt: t0.Add(-5 * time.Minute)}
+	h.cursors.cur["web/"+webStream.ID] = store.Cursor{Time: t0.Add(-6 * time.Minute), SameTimeCount: 1, ConnectedAt: t0.Add(-5 * time.Minute)}
 	h.start(t)
 
 	f := recv(t, agent.follows, "follow")
@@ -470,7 +470,7 @@ func TestPullerRecordsOutageAfterGap(t *testing.T) {
 func TestPullerNoOutageForShortGap(t *testing.T) {
 	agent := newFakeAgent()
 	h := newHarness(t, agent)
-	h.cursors.cur["risweb/"+webStream.ID] = store.Cursor{Time: t0.Add(-time.Minute), SameTimeCount: 1, ConnectedAt: t0.Add(-30 * time.Second)}
+	h.cursors.cur["web/"+webStream.ID] = store.Cursor{Time: t0.Add(-time.Minute), SameTimeCount: 1, ConnectedAt: t0.Add(-30 * time.Second)}
 	h.start(t)
 	recv(t, agent.follows, "follow")
 	recv(t, h.cursors.saves, "save on connect") // written after the outage decision
@@ -776,8 +776,8 @@ func TestPullerRecordsOutageAfterAgentError(t *testing.T) {
 // R20: a follower that is slow to stop must not hold up discovery, and its
 // stream is not followed again until it has fully exited.
 func TestPullerDiscoveryDoesNotWaitForStoppingFollower(t *testing.T) {
-	worker := agentapi.Stream{ID: "afraz-prod-worker-1", Project: "afraz-prod", Service: "worker", Container: "afraz-prod-worker-1", Running: true}
-	jobs := agentapi.Stream{ID: "afraz-prod-jobs-1", Project: "afraz-prod", Service: "jobs", Container: "afraz-prod-jobs-1", Running: true}
+	worker := agentapi.Stream{ID: "myapp-prod-worker-1", Project: "myapp-prod", Service: "worker", Container: "myapp-prod-worker-1", Running: true}
+	jobs := agentapi.Stream{ID: "myapp-prod-jobs-1", Project: "myapp-prod", Service: "jobs", Container: "myapp-prod-jobs-1", Running: true}
 	agent := newFakeAgent()
 	agent.setStreams(webStream, worker)
 	h := newHarness(t, agent)

@@ -21,8 +21,8 @@ The Dockerfile takes build arguments:
 | `TAGS` | empty | space-separated Go build tags |
 
 ```sh
-docker build -t didban:local --build-arg VERSION=0.1.0 .                       # risweb
-docker build -t didban:risdb --build-arg TAGS=noexec .                         # risdb: no command execution
+docker build -t didban:local --build-arg VERSION=0.1.0 .                       # web
+docker build -t didban:db --build-arg TAGS=noexec .                         # db: no command execution
 docker build -t didban:strict --build-arg TAGS="noexec nojournal" .            # neither
 ```
 
@@ -33,8 +33,8 @@ static Go binary (`CGO_ENABLED=0`) into a distroless, non-root image.
 
 | Host | Tags | Why |
 |---|---|---|
-| `risweb` | none | needs Docker exec for the checks, and optionally actions |
-| `risdb` | `noexec` | needs `journalctl` for postgres and backup logs, never needs to run commands |
+| `web` | none | needs Docker exec for the checks, and optionally actions |
+| `db` | `noexec` | needs `journalctl` for postgres and backup logs, never needs to run commands |
 | a host where logs from units are not wanted either | `noexec nojournal` | smallest agent |
 
 CI also builds with `-tags noexec` on every push, so that configuration cannot

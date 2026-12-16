@@ -9,22 +9,22 @@ func TestDeployExamplesLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agent.example.json: %v", err)
 	}
-	if web.Name != "risweb" || !web.Docker || !web.Checks.HTTP || !web.Checks.Exec || !web.Checks.Systemd || web.Checks.RabbitMQ == nil {
-		t.Errorf("risweb example = %+v", web)
+	if web.Name != "web" || !web.Docker || len(web.Checks.HTTP) == 0 || len(web.Checks.Exec) == 0 || !web.Checks.Systemd || web.Checks.RabbitMQ == nil {
+		t.Errorf("web example = %+v", web)
 	}
 	if web.Journal || web.Postgres != nil || len(web.Units) != 0 {
-		t.Errorf("the risweb agent has no database or journald: %+v", web)
+		t.Errorf("the web agent has no database or journald: %+v", web)
 	}
 
-	db, err := LoadAgent("../../deploy/agent.risdb.example.json")
+	db, err := LoadAgent("../../deploy/agent.db.example.json")
 	if err != nil {
-		t.Fatalf("agent.risdb.example.json: %v", err)
+		t.Fatalf("agent.db.example.json: %v", err)
 	}
-	if db.Name != "risdb" || db.Docker || db.Checks.Exec {
-		t.Errorf("risdb example = %+v", db)
+	if db.Name != "db" || db.Docker || len(db.Checks.Exec) != 0 {
+		t.Errorf("db example = %+v", db)
 	}
-	if !db.Journal || db.Postgres == nil || db.Postgres.User != "didban" || !db.Checks.Postgres || !db.Checks.Backups {
-		t.Errorf("risdb database settings = %+v", db)
+	if !db.Journal || db.Postgres == nil || db.Postgres.User != "didban" || !db.Checks.Postgres || len(db.Checks.Backups) == 0 {
+		t.Errorf("db database settings = %+v", db)
 	}
 	if len(db.Units) != 3 || db.Units[0] != "postgresql@16-main.service" {
 		t.Errorf("units = %v", db.Units)
@@ -37,7 +37,7 @@ func TestDeployExamplesLoad(t *testing.T) {
 	if len(hub.Agents) == 0 {
 		t.Error("the hub example lists no agent")
 	}
-	if hub.PublicURL != "https://192.168.51.33:8443" || hub.Timezone != "Asia/Tehran" || hub.HeartbeatAt != "08:00" {
+	if hub.PublicURL != "https://192.0.2.10:8443" || hub.Timezone != "UTC" || hub.HeartbeatAt != "08:00" {
 		t.Errorf("alert settings of the hub example = %q %q %q", hub.PublicURL, hub.Timezone, hub.HeartbeatAt)
 	}
 }

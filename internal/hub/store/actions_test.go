@@ -8,14 +8,14 @@ import (
 )
 
 func newRun(host, id string, at time.Time) ActionRun {
-	return ActionRun{Host: host, ActionID: id, Label: "Restart web", Project: "afraz-prod", Service: "web",
+	return ActionRun{Host: host, ActionID: id, Label: "Restart web", Project: "myapp-prod", Service: "web",
 		Kind: "restart", Actor: "admin", AgentRun: "r-" + id, StartedAt: at}
 }
 
 func TestActionRunLifecycleSurvivesReopen(t *testing.T) {
 	s, path := openTemp(t)
 	ctx := context.Background()
-	id, err := s.CreateActionRun(ctx, newRun("risweb", "afraz-restart-web", at0))
+	id, err := s.CreateActionRun(ctx, newRun("web", "app-restart-web", at0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestActionRunLifecycleSurvivesReopen(t *testing.T) {
 	defer s2.Close()
 	got, err := s2.GetActionRun(ctx, id)
 	if err != nil || got.State != "failed" || got.ExitCode != 2 || got.Output != "boom\n" || got.Error != "exit 2" ||
-		got.Actor != "admin" || got.Host != "risweb" || !got.StartedAt.Equal(at0) || !got.FinishedAt.Equal(at0.Add(3*time.Second)) {
+		got.Actor != "admin" || got.Host != "web" || !got.StartedAt.Equal(at0) || !got.FinishedAt.Equal(at0.Add(3*time.Second)) {
 		t.Errorf("got = %+v, %v", got, err)
 	}
 	if _, err := s2.GetActionRun(ctx, id+99); !errors.Is(err, ErrNotFound) {
@@ -55,7 +55,7 @@ func TestListActionRunsNewestFirstWithoutOutput(t *testing.T) {
 	ctx := context.Background()
 	var ids []int64
 	for i, a := range []string{"a", "b", "c"} {
-		id, err := s.CreateActionRun(ctx, newRun("risweb", a, at0.Add(time.Duration(i)*time.Minute)))
+		id, err := s.CreateActionRun(ctx, newRun("web", a, at0.Add(time.Duration(i)*time.Minute)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,9 +81,9 @@ func TestListActionRunsNewestFirstWithoutOutput(t *testing.T) {
 func TestActionRunAuditIsTrimmedButNeverARunningRun(t *testing.T) {
 	s, _ := openTemp(t)
 	ctx := context.Background()
-	first, _ := s.CreateActionRun(ctx, newRun("risweb", "first", at0)) // stays running
+	first, _ := s.CreateActionRun(ctx, newRun("web", "first", at0)) // stays running
 	for i := range maxActionRuns + 10 {
-		id, err := s.CreateActionRun(ctx, newRun("risweb", "x", at0.Add(time.Duration(i+1)*time.Second)))
+		id, err := s.CreateActionRun(ctx, newRun("web", "x", at0.Add(time.Duration(i+1)*time.Second)))
 		if err != nil {
 			t.Fatal(err)
 		}

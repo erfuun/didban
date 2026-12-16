@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"didban/internal/agentapi"
+	"didban/internal/config"
 )
 
 type call struct {
@@ -206,34 +207,17 @@ func TestOldRunsAreForgotten(t *testing.T) {
 	}
 }
 
-// The catalog is the whole attack surface: pin its shape.
-func TestCatalogIsFixedAndWellFormed(t *testing.T) {
-	seen := map[string]bool{}
-	for _, d := range Catalog() {
-		if seen[d.ID] {
-			t.Errorf("duplicate id %s", d.ID)
-		}
-		seen[d.ID] = true
-		if d.Project == "" || d.Service == "" || d.Label == "" {
-			t.Errorf("%s is incomplete: %+v", d.ID, d)
-		}
-		switch d.Kind {
-		case agentapi.ActionRestart:
-			if len(d.Argv) != 0 {
-				t.Errorf("%s: restart with argv", d.ID)
-			}
-		case agentapi.ActionExec:
-			if len(d.Argv) == 0 {
-				t.Errorf("%s: exec without argv", d.ID)
-			}
-		default:
-			t.Errorf("%s: kind %q", d.ID, d.Kind)
-		}
+func TestCatalogConvertsConfigActions(t *testing.T) {
+	cfg := []config.Action{
+		{ID: "app-restart-web", Label: "Restart web", Project: "myapp", Service: "web", Kind: agentapi.ActionRestart},
+		{ID: "app-reindex", Label: "Reindex", Project: "myapp", Service: "web", Kind: agentapi.ActionExec, Argv: []string{"python", "manage.py", "reindex"}, Timeout: config.Duration(5 * time.Minute)},
 	}
-	for _, id := range []string{"afraz-restart-web", "afraz-search-reindex", "afraz-sync-scholaratlas-isi", "scholaratlas-restart-worker-jcr"} {
-		if !seen[id] {
-			t.Errorf("missing %s", id)
-		}
+	got := Catalog(cfg)
+	if len(got) != 2 || got[0].ID != "app-restart-web" || got[0].Kind != agentapi.ActionRestart {
+		t.Fatalf("got[0] = %+v", got)
+	}
+	if got[1].ID != "app-reindex" || got[1].Timeout != 5*time.Minute || !slices.Equal(got[1].Argv, []string{"python", "manage.py", "reindex"}) {
+		t.Fatalf("got[1] = %+v", got[1])
 	}
 }
 

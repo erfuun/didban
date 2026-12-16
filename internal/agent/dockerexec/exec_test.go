@@ -102,7 +102,7 @@ func TestRunReturnsExitCodeAndOutput(t *testing.T) {
 		frames: [][]byte{frame(1, "out line\n"), frame(2, "err line\n")},
 	}
 	r := newTestRunner(t, d)
-	code, out, err := r.Run(context.Background(), "afraz-prod", "web", []string{"python", "manage.py", "search_status"}, 1024)
+	code, out, err := r.Run(context.Background(), "myapp-prod", "web", []string{"python", "manage.py", "search_status"}, 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestRunReturnsExitCodeAndOutput(t *testing.T) {
 	if strings.Join(d.cmd, " ") != "python manage.py search_status" {
 		t.Errorf("cmd = %v", d.cmd)
 	}
-	for _, want := range []string{"com.docker.compose.project%3Dafraz-prod", "com.docker.compose.service%3Dweb", "running"} {
+	for _, want := range []string{"com.docker.compose.project%3Dmyapp-prod", "com.docker.compose.service%3Dweb", "running"} {
 		if !strings.Contains(d.listQuery, want) {
 			t.Errorf("list query %q lacks %q", d.listQuery, want)
 		}
@@ -166,13 +166,13 @@ func TestStreamWritesOutputAsItComes(t *testing.T) {
 func TestRestartTargetsTheServiceContainerInAnyState(t *testing.T) {
 	d := &fakeDaemon{containers: `[{"Id":"abc123"}]`}
 	r := newTestRunner(t, d)
-	if err := r.Restart(context.Background(), "afraz-prod", "web"); err != nil {
+	if err := r.Restart(context.Background(), "myapp-prod", "web"); err != nil {
 		t.Fatal(err)
 	}
 	if len(d.restarted) != 1 || !strings.Contains(d.restarted[0], "/containers/abc123/restart") || !strings.Contains(d.restarted[0], "t=30") {
 		t.Errorf("restarted = %v", d.restarted)
 	}
-	for _, want := range []string{"com.docker.compose.project%3Dafraz-prod", "com.docker.compose.service%3Dweb", "all=1"} {
+	for _, want := range []string{"com.docker.compose.project%3Dmyapp-prod", "com.docker.compose.service%3Dweb", "all=1"} {
 		if !strings.Contains(d.listQuery, want) {
 			t.Errorf("list query %q lacks %q", d.listQuery, want)
 		}

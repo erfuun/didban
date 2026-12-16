@@ -10,15 +10,6 @@ import (
 	"didban/internal/agentapi"
 )
 
-// BackupPatterns match the backup units of the database host (spec §7.4).
-var BackupPatterns = func() []string {
-	var out []string
-	for _, p := range agentapi.BackupUnitPrefixes {
-		out = append(out, p+"*")
-	}
-	return out
-}()
-
 // BackupMaxAge is how old the newest successful run may be before the check fails.
 const BackupMaxAge = 26 * time.Hour
 
@@ -33,17 +24,17 @@ type UnitLister interface {
 // systemd forgets when a service last exited when the host reboots, so after a
 // restart the age is unknown until the next run. That is a warning, not a
 // failure: the check cannot tell a missed backup from a lost timestamp.
-func Backups(src UnitLister, now func() time.Time) func(context.Context) Outcome {
+func Backups(src UnitLister, patterns []string, now func() time.Time) func(context.Context) Outcome {
 	return func(ctx context.Context) Outcome {
 		units, err := src.Units(ctx)
 		if err != nil {
 			return Outcome{Status: agentapi.CheckFail, Summary: "cannot read systemd: " + err.Error()}
 		}
-		return judgeBackups(units, now())
+		return judgeBackups(units, patterns, now())
 	}
 }
 
-func judgeBackups(units []agentapi.Unit, now time.Time) Outcome {
+func judgeBackups(units []agentapi.Unit, patterns []string, now time.Time) Outcome {
 	var services, timers []agentapi.Unit
 	for _, u := range units {
 		switch u.Kind {
@@ -55,7 +46,7 @@ func judgeBackups(units []agentapi.Unit, now time.Time) Outcome {
 	}
 	if len(services) == 0 {
 		return Outcome{Status: agentapi.CheckFail, Summary: "No backups configured",
-			Detail: "No loaded unit matches " + strings.Join(BackupPatterns, " or ") + "."}
+			Detail: "No loaded unit matches " + strings.Join(patterns, " or ") + "."}
 	}
 	sort.Slice(services, func(i, j int) bool { return services[i].Name < services[j].Name })
 	sort.Slice(timers, func(i, j int) bool { return timers[i].Name < timers[j].Name })

@@ -1,16 +1,14 @@
 package agentapi
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
-// BackupUnitPrefixes start the names of the database host's backup units
-// (spec §7.4). The agent matches them with a trailing "*"; the hub uses them
-// to pick the backup panel's rows out of the unit list.
-var BackupUnitPrefixes = []string{"afraz-pgbackrest-", "afraz-backup-"}
-
-// IsBackupUnit reports whether name is one of the backup units.
-func IsBackupUnit(name string) bool {
-	for _, p := range BackupUnitPrefixes {
-		if strings.HasPrefix(name, p) {
+// MatchUnitPatterns reports whether name matches any systemd-style glob pattern.
+func MatchUnitPatterns(name string, patterns []string) bool {
+	for _, p := range patterns {
+		if ok, _ := path.Match(p, name); ok {
 			return true
 		}
 	}

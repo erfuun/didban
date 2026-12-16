@@ -47,9 +47,9 @@ func newSys(t *testing.T, f *fake) (*Sys, *bytes.Buffer) {
 
 func hubOpts() HubOptions {
 	return HubOptions{
-		HubIP: net.ParseIP("192.168.51.33"),
+		HubIP: net.ParseIP("192.0.2.10"),
 		Remote: []RemoteAgent{
-			{Name: "risdb", IP: net.ParseIP("10.0.200.42"), DB: true},
+			{Name: "db", IP: net.ParseIP("198.51.100.20"), DB: true},
 		},
 		SkipPassword: true,
 	}
@@ -65,24 +65,24 @@ func TestInstallHubWritesValidConfigs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hub.Agents) != 2 || hub.Agents[1].Address != "tcp:10.0.200.42:45880" {
+	if len(hub.Agents) != 2 || hub.Agents[1].Address != "tcp:198.51.100.20:45880" {
 		t.Errorf("agents = %+v", hub.Agents)
 	}
-	if hub.PublicURL != "https://192.168.51.33:8443" {
+	if hub.PublicURL != "https://192.0.2.10:8443" {
 		t.Errorf("public_url = %q", hub.PublicURL)
 	}
 	if _, err := config.LoadAgent(s.path(EtcDir + "/agent.json")); err != nil {
 		t.Fatal(err)
 	}
 	compose, _ := os.ReadFile(s.path(EtcDir + "/compose.yml"))
-	if !strings.Contains(string(compose), "192.168.51.33:8443:8443") {
+	if !strings.Contains(string(compose), "192.0.2.10:8443:8443") {
 		t.Error("compose does not publish on the hub IP")
 	}
 	env, _ := os.ReadFile(s.path(EtcDir + "/compose.env"))
 	if !strings.Contains(string(env), "DIDBAN_IMAGE="+DefaultImageRepo+":0.1.0") {
 		t.Errorf("env = %q", env)
 	}
-	for _, p := range []string{PKIDir + "/ca.key", BundleDir + "/agent-risdb.tar.gz", HubDir + "/hub-web.key", "/etc/systemd/system/didban-agent.service"} {
+	for _, p := range []string{PKIDir + "/ca.key", BundleDir + "/agent-db.tar.gz", HubDir + "/hub-web.key", "/etc/systemd/system/didban-agent.service"} {
 		if _, err := os.Stat(s.path(p)); err != nil {
 			t.Errorf("missing %s", p)
 		}
@@ -111,7 +111,7 @@ func TestInstallHubIsRerunnable(t *testing.T) {
 	ca, _ := os.ReadFile(s.path(PKIDir + "/ca.crt"))
 	out.Reset()
 	o := hubOpts()
-	o.Remote = append(o.Remote, RemoteAgent{Name: "extra", IP: net.ParseIP("10.0.200.50")})
+	o.Remote = append(o.Remote, RemoteAgent{Name: "extra", IP: net.ParseIP("198.51.100.30")})
 	if err := s.InstallHub(o); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestBundleRoundTripInstallsAgent(t *testing.T) {
 	}
 	f := &fake{outputs: map[string]string{"list-units": "postgresql@16-main.service loaded active running PostgreSQL\n", "pg_roles": "1\n"}}
 	db, out := newSys(t, f)
-	if err := db.InstallAgent(hubSys.path(BundleDir + "/agent-risdb.tar.gz")); err != nil {
+	if err := db.InstallAgent(hubSys.path(BundleDir + "/agent-db.tar.gz")); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.LoadAgent(db.path(EtcDir + "/agent.json"))
@@ -216,28 +216,28 @@ func TestBundleRoundTripInstallsAgent(t *testing.T) {
 	if !strings.Contains(string(unit), "systemd-journal") {
 		t.Error("the db unit was not used")
 	}
-	if !strings.Contains(out.String(), "ufw allow from 192.168.51.33 to any port 45880") {
+	if !strings.Contains(out.String(), "ufw allow from 192.0.2.10 to any port 45880") {
 		t.Errorf("no firewall hint:\n%s", out)
 	}
 	if !strings.Contains(strings.Join(f.cmds, "\n"), "GRANT pg_monitor TO didban") {
 		t.Error("the postgres role was not granted")
 	}
-	if fi, err := os.Stat(db.path(EtcDir + "/agent-risdb.key")); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(db.path(EtcDir + "/agent-db.key")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("key mode: %v %v", fi, err)
 	}
 }
 
 func TestBundleCarriesTheSourceIPTheAgentSees(t *testing.T) {
-	f := &fake{outputs: map[string]string{"route get 10.0.200.42": "10.0.200.42 dev eth1 src 10.0.200.41 uid 0\n    cache\n"}}
+	f := &fake{outputs: map[string]string{"route get 198.51.100.20": "198.51.100.20 dev eth1 src 198.51.100.10 uid 0\n    cache\n"}}
 	hubSys, _ := newSys(t, f)
 	if err := hubSys.InstallHub(hubOpts()); err != nil {
 		t.Fatal(err)
 	}
 	db, out := newSys(t, &fake{})
-	if err := db.InstallAgent(hubSys.path(BundleDir + "/agent-risdb.tar.gz")); err != nil {
+	if err := db.InstallAgent(hubSys.path(BundleDir + "/agent-db.tar.gz")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "ufw allow from 10.0.200.41 to any port 45880") {
+	if !strings.Contains(out.String(), "ufw allow from 198.51.100.10 to any port 45880") {
 		t.Errorf("firewall hint does not use the route's source address:\n%s", out)
 	}
 }

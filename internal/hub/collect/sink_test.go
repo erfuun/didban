@@ -50,7 +50,7 @@ func (f *fakeRecorder) RecordError(_ context.Context, o store.Occurrence) (store
 	return store.ErrorGroup{}, store.ChangeNone, f.err
 }
 
-var sinkStream = agentapi.Stream{ID: "afraz-prod-web-1", Project: "afraz-prod", Service: "web", Container: "afraz-prod-web-1", Running: true}
+var sinkStream = agentapi.Stream{ID: "myapp-prod-web-1", Project: "myapp-prod", Service: "web", Container: "myapp-prod-web-1", Running: true}
 
 func errorEvent() logs.Event {
 	return logs.Event{
@@ -101,14 +101,14 @@ func (fx sinkFixture) published(t *testing.T) LogEvent {
 func TestSinkRecordsErrorWhenLokiFull(t *testing.T) {
 	fx := newSinkFixture(t, false, nil)
 	ev := errorEvent()
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	fx.sink.Handle(t.Context(), "web", sinkStream, ev)
 
 	if len(fx.rec.got) != 1 {
 		t.Fatalf("RecordError calls = %d, want 1", len(fx.rec.got))
 	}
 	fp, _ := errgroup.Compute(sinkStream.Project, ev, errgroup.Options{})
-	want := store.Occurrence{Key: fp.Key, Title: fp.Title, Project: "afraz-prod", Service: "web",
-		Host: "risweb", Container: "afraz-prod-web-1", Time: ev.Time}
+	want := store.Occurrence{Key: fp.Key, Title: fp.Title, Project: "myapp-prod", Service: "web",
+		Host: "web", Container: "myapp-prod-web-1", Time: ev.Time}
 	if got := fx.rec.got[0]; got != want {
 		t.Fatalf("occurrence = %+v, want %+v", got, want)
 	}
@@ -116,7 +116,7 @@ func TestSinkRecordsErrorWhenLokiFull(t *testing.T) {
 		t.Fatalf("Loki.Add calls = %d, want 1", len(fx.loki.entries))
 	}
 	e := fx.loki.entries[0]
-	wantLabels := loki.Labels{Host: "risweb", Project: "afraz-prod", Service: "web", Container: "afraz-prod-web-1", Source: "docker"}
+	wantLabels := loki.Labels{Host: "web", Project: "myapp-prod", Service: "web", Container: "myapp-prod-web-1", Source: "docker"}
 	if e.Labels != wantLabels || !e.Time.Equal(ev.Time) || e.Line != ev.Text() {
 		t.Fatalf("entry = %+v", e)
 	}
@@ -125,7 +125,7 @@ func TestSinkRecordsErrorWhenLokiFull(t *testing.T) {
 	}
 	got := fx.published(t)
 	if got.Fingerprint != fp.Key || got.Level != "error" || got.Text != ev.Text() ||
-		got.Host != "risweb" || got.Container != "afraz-prod-web-1" || !got.Time.Equal(ev.Time) {
+		got.Host != "web" || got.Container != "myapp-prod-web-1" || !got.Time.Equal(ev.Time) {
 		t.Fatalf("live event = %+v", got)
 	}
 }
@@ -134,7 +134,7 @@ func TestSinkSkipsNonErrors(t *testing.T) {
 	fx := newSinkFixture(t, true, nil)
 	ev := logs.Event{Time: time.Now(), Stream: "stdout", Lines: []string{"2026-11-27 09:00:00,000 INFO app ready"},
 		Level: logs.Info, Format: logs.FormatDjango}
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	fx.sink.Handle(t.Context(), "web", sinkStream, ev)
 
 	if len(fx.rec.got) != 0 {
 		t.Fatalf("RecordError called for an info event")
@@ -152,7 +152,7 @@ func TestSinkSkipsNonErrors(t *testing.T) {
 
 func TestSinkContinuesWhenRecordErrorFails(t *testing.T) {
 	fx := newSinkFixture(t, true, errors.New("database is locked"))
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, errorEvent())
+	fx.sink.Handle(t.Context(), "web", sinkStream, errorEvent())
 
 	if len(fx.loki.entries) != 1 {
 		t.Fatalf("Loki.Add must still run after a RecordError failure")
@@ -172,7 +172,7 @@ func TestSinkContinuesWhenRecordErrorFails(t *testing.T) {
 func TestSinkSkipsErrorGroupWithoutProject(t *testing.T) {
 	fx := newSinkFixture(t, true, nil)
 	plain := agentapi.Stream{ID: "adhoc", Container: "adhoc", Running: true}
-	fx.sink.Handle(t.Context(), "risweb", plain, errorEvent())
+	fx.sink.Handle(t.Context(), "web", plain, errorEvent())
 
 	if len(fx.rec.got) != 0 {
 		t.Fatal("RecordError must be skipped without project and service")
@@ -191,7 +191,7 @@ func TestSinkLabelsJournaldAndSkipsErrorGroups(t *testing.T) {
 	st := agentapi.Stream{ID: "unit:postgresql@16-main.service", Service: "postgresql-16-main",
 		Container: "postgresql-16-main", Running: true, Source: "journald", Unit: "postgresql@16-main.service"}
 	ev := logs.Event{Time: time.Now(), Stream: "stderr", Lines: []string{"FATAL: the database system is starting up"}, Level: logs.Error}
-	fx.sink.Handle(t.Context(), "risdb", st, ev)
+	fx.sink.Handle(t.Context(), "db", st, ev)
 
 	if len(fx.rec.got) != 0 {
 		t.Errorf("a unit without a project must not create an error group: %+v", fx.rec.got)
@@ -199,7 +199,7 @@ func TestSinkLabelsJournaldAndSkipsErrorGroups(t *testing.T) {
 	if len(fx.loki.entries) != 1 {
 		t.Fatalf("Loki entries = %d", len(fx.loki.entries))
 	}
-	want := loki.Labels{Host: "risdb", Service: "postgresql-16-main", Container: "postgresql-16-main", Source: "journald"}
+	want := loki.Labels{Host: "db", Service: "postgresql-16-main", Container: "postgresql-16-main", Source: "journald"}
 	if e := fx.loki.entries[0]; e.Labels != want || e.Meta["level"] != "error" {
 		t.Errorf("entry = %+v", e)
 	}
@@ -212,7 +212,7 @@ func TestSinkTreatsAMissingSourceAsDocker(t *testing.T) {
 	fx := newSinkFixture(t, true, nil)
 	st := sinkStream
 	st.Source = ""
-	fx.sink.Handle(t.Context(), "risweb", st, errorEvent())
+	fx.sink.Handle(t.Context(), "web", st, errorEvent())
 	if fx.loki.entries[0].Labels.Source != "docker" || fx.published(t).Source != "docker" {
 		t.Error("an agent that predates sources is a Docker agent")
 	}
@@ -244,20 +244,20 @@ func TestSinkReportsErrorOccurrencesToTheHook(t *testing.T) {
 		calls = append(calls, call{g, c, st, at})
 	}
 	ev := errorEvent()
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	fx.sink.Handle(t.Context(), "web", sinkStream, ev)
 	if len(calls) != 1 || calls[0].g.ID != 12 || calls[0].change != store.ChangeNew || calls[0].st.Service != "web" || !calls[0].at.Equal(ev.Time) {
 		t.Fatalf("calls = %+v", calls)
 	}
 
 	// Not for a line that is not an error, nor when the group could not be recorded.
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, logs.Event{Time: time.Now(), Lines: []string{"2026-11-27 09:00:00,000 INFO app ready"}, Level: logs.Info, Format: logs.FormatDjango})
+	fx.sink.Handle(t.Context(), "web", sinkStream, logs.Event{Time: time.Now(), Lines: []string{"2026-11-27 09:00:00,000 INFO app ready"}, Level: logs.Info, Format: logs.FormatDjango})
 	fx.sink.Errors = &changeRecorder{fakeRecorder: fakeRecorder{err: errors.New("db busy")}}
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	fx.sink.Handle(t.Context(), "web", sinkStream, ev)
 	if len(calls) != 1 {
 		t.Errorf("the hook ran %d times, want 1", len(calls))
 	}
 	// A sink without a hook works as before.
 	fx.sink.OnError = nil
 	fx.sink.Errors = rec
-	fx.sink.Handle(t.Context(), "risweb", sinkStream, ev)
+	fx.sink.Handle(t.Context(), "web", sinkStream, ev)
 }

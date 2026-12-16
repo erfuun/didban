@@ -32,7 +32,7 @@ func TestClientSnapshotDecodes(t *testing.T) {
 		Time: at,
 		Host: HostStats{CPUPercent: 12.5, NumCPU: 4, MemTotal: 100, Disks: []Disk{{Mount: "/", Total: 10, Used: 5}}},
 		Containers: []Container{{
-			ID: "abcdef123456", Name: "afraz-prod-web-1", State: "running", Health: "healthy",
+			ID: "abcdef123456", Name: "myapp-prod-web-1", State: "running", Health: "healthy",
 			RestartCount: 2, MemBytes: 7, StatsAt: at,
 		}},
 	}
@@ -59,7 +59,7 @@ func TestFollowLogsReadsNDJSONUntilEOF(t *testing.T) {
 			_ = enc.Encode(LogLine{Time: time.Now(), Stream: "stdout", Text: txt})
 		}
 	}))
-	r, err := c.FollowLogs(t.Context(), "afraz-prod-web-1", time.Time{})
+	r, err := c.FollowLogs(t.Context(), "myapp-prod-web-1", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,12 +83,12 @@ func TestFollowLogsReadsNDJSONUntilEOF(t *testing.T) {
 func TestFollowLogsSendsSinceAndStream(t *testing.T) {
 	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.URL.Path != "/v1/logs" || q.Get("stream") != "afraz-prod-web-1" || q.Get("since") != "2026-11-27T09:00:00.123456789Z" {
+		if r.URL.Path != "/v1/logs" || q.Get("stream") != "myapp-prod-web-1" || q.Get("since") != "2026-11-27T09:00:00.123456789Z" {
 			t.Errorf("unexpected request: %s", r.URL.String())
 		}
 	}))
 	since := time.Date(2026, 11, 27, 9, 0, 0, 123456789, time.UTC)
-	r, err := c.FollowLogs(t.Context(), "afraz-prod-web-1", since)
+	r, err := c.FollowLogs(t.Context(), "myapp-prod-web-1", since)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestFollowLogsSkipsOversizedLine(t *testing.T) {
 		_ = enc.Encode(LogLine{Time: time.Now(), Stream: "stdout", Text: "after"})
 		_, _ = io.WriteString(w, huge) // oversized and unterminated at EOF
 	}))
-	r, err := c.FollowLogs(t.Context(), "afraz-prod-web-1", time.Time{})
+	r, err := c.FollowLogs(t.Context(), "myapp-prod-web-1", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestFollowLogsDecodesUnterminatedLastLine(t *testing.T) {
 	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"time":"2026-11-27T09:00:01Z","stream":"stdout","text":"last"}`)
 	}))
-	r, err := c.FollowLogs(t.Context(), "afraz-prod-web-1", time.Time{})
+	r, err := c.FollowLogs(t.Context(), "myapp-prod-web-1", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,9 +14,9 @@ import type { AppView } from "./api/types";
 
 const service = (over: Partial<ServiceView>): ServiceView => ({
   host: "h1",
-  project: "afraz",
+  project: "myapp",
   service: "web",
-  container: "afraz-web-1",
+  container: "app-web-1",
   state: "running",
   health: "",
   status: "ok",
@@ -166,10 +166,10 @@ test("old data lists every host and no app", () => {
 });
 
 const check = (over: Partial<CheckView>): CheckView => ({
-  id: "afraz-http",
-  label: "Afraz health",
+  id: "app-http",
+  label: "MyApp health",
   host: "h1",
-  project: "afraz",
+  project: "myapp",
   service: "web",
   status: "ok",
   summary: "HTTP 200",
@@ -191,7 +191,7 @@ test("checkShown trusts a result only while its host is fresh", () => {
 test("problemsFor lists failing checks of apps and hosts, not warnings", () => {
   const apps = [
     {
-      ...app("afraz", [service({})]),
+      ...app("myapp", [service({})]),
       checks: [
         check({ id: "b", label: "B", status: "down" }),
         check({ id: "w", label: "W", status: "warn" }),
@@ -210,7 +210,7 @@ test("problemsFor lists failing checks of apps and hosts, not warnings", () => {
 });
 
 test("problemsFor does not list checks of a silent host; the host is listed", () => {
-  const apps = [{ ...app("afraz", []), checks: [check({ status: "down" })] }];
+  const apps = [{ ...app("myapp", []), checks: [check({ status: "down" })] }];
   const p = problemsFor(apps, [host({ stale: true })], false);
   expect(p.checks).toEqual([]);
   expect(p.hosts.length).toBe(1);

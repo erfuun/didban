@@ -1,11 +1,11 @@
 {
-  "name": "risdb",
-  "listen": "tcp:10.0.200.42:45880",
+  "name": "db",
+  "listen": "tcp:198.51.100.20:45880",
   "docker": false,
   "units": [
     "postgresql@16-main.service",
-    "afraz-pgbackrest-*",
-    "afraz-backup-*"
+    "pgbackrest-*",
+    "backup-*"
   ],
   "journal": true,
   "postgres": {
@@ -15,11 +15,14 @@
   },
   "checks": {
     "postgres": true,
-    "backups": true
+    "backups": [
+      "pgbackrest-*",
+      "backup-*"
+    ]
   },
   "tls": {
     "ca": "/etc/didban/ca.crt",
-    "cert": "/etc/didban/agent-risdb.crt",
-    "key": "/etc/didban/agent-risdb.key"
+    "cert": "/etc/didban/agent-db.crt",
+    "key": "/etc/didban/agent-db.key"
   }
 }
