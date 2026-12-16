@@ -24,7 +24,7 @@ svg { width: 19px; height: 19px; }
 }
 .mast .container { min-height: 76px; justify-content: space-between; }
 .brand { font-size: 25px; font-weight: 700; letter-spacing: -.025em; }
-.brand svg { width: 34px; height: 34px; color: var(--color-accent); stroke: none; }
+.brand img { width: 34px; height: 34px; }
 nav { gap: clamp(20px, 3vw, 40px); font-size: 15px; color: #c6c7cb; }
 nav a { padding-block: 12px; }
 .actions { flex-wrap: wrap; gap: 14px; }
@@ -146,7 +146,7 @@ main > section:not(#screens) { padding-block: var(--section-gap); }
 }
 @media (max-width: 600px) {
   .brand { font-size: 22px; gap: 8px; }
-  .brand svg { width: 30px; height: 30px; }
+  .brand img { width: 30px; height: 30px; }
   .github { min-height: 44px; padding: 0 12px; }
   .hero { padding: 46px 0 64px; }
   h1 { font-size: 11.2vw; margin: 18px auto 16px; line-height: 1.06; }
