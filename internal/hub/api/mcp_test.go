@@ -135,7 +135,7 @@ func TestMCPReadOnlyToolsEndToEnd(t *testing.T) {
 		CollectedAt:    e.now,
 	}, e.now)
 	e.state.SetUnits("risdb", []agentapi.Unit{
-		{Name: "afraz-pgbackrest-full.service", Kind: "service", Active: "inactive", Result: "success", FinishedAt: e.now.Add(-2 * time.Hour)},
+		{Name: "afraz-pgbackrest-full.service", Kind: "service", Backup: true, Active: "inactive", Result: "success", FinishedAt: e.now.Add(-2 * time.Hour)},
 		{Name: "afraz-pgbackrest-full.timer", Kind: "timer", Active: "active", Triggers: "afraz-pgbackrest-full.service", NextElapse: e.now.Add(22 * time.Hour)},
 	}, e.now)
 
