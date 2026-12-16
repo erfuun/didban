@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -25,14 +26,14 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 	states := s.Hosts.Hosts()
 	hosts := make([]HostView, 0, len(states))
 	for _, h := range states {
-		v, err := s.hostView(r, h, now)
+		v, err := s.hostView(r.Context(), h, now)
 		if err != nil {
 			s.internalError(w, r, "host series", err)
 			return
 		}
 		hosts = append(hosts, v)
 	}
-	errs, err := s.errorViews(r, store.ErrorFilter{Statuses: openStatuses, Since: now.Add(-topErrorsAge), Limit: topErrors}, now)
+	errs, err := s.errorViews(r.Context(), store.ErrorFilter{Statuses: openStatuses, Since: now.Add(-topErrorsAge), Limit: topErrors}, now)
 	if err != nil {
 		s.internalError(w, r, "list errors", err)
 		return
@@ -47,7 +48,7 @@ func (s *server) appDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	errs, err := s.errorViews(r, store.ErrorFilter{Statuses: openStatuses, Project: app.Project}, now)
+	errs, err := s.errorViews(r.Context(), store.ErrorFilter{Statuses: openStatuses, Project: app.Project}, now)
 	if err != nil {
 		s.internalError(w, r, "list errors", err)
 		return
@@ -76,7 +77,7 @@ func (s *server) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The store filters by project only; the largest page is filtered here.
-	all, err := s.errorViews(r, store.ErrorFilter{Statuses: openStatuses, Project: app.Project, Limit: 500}, now)
+	all, err := s.errorViews(r.Context(), store.ErrorFilter{Statuses: openStatuses, Project: app.Project, Limit: 500}, now)
 	if err != nil {
 		s.internalError(w, r, "list errors", err)
 		return
@@ -233,8 +234,8 @@ func worse(a, b string) string {
 }
 
 // errorViews lists groups and attaches their last-24h hourly counts.
-func (s *server) errorViews(r *http.Request, f store.ErrorFilter, now time.Time) ([]ErrorView, error) {
-	groups, err := s.Store.ListErrors(r.Context(), f)
+func (s *server) errorViews(ctx context.Context, f store.ErrorFilter, now time.Time) ([]ErrorView, error) {
+	groups, err := s.Store.ListErrors(ctx, f)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +243,7 @@ func (s *server) errorViews(r *http.Request, f store.ErrorFilter, now time.Time)
 	for i, g := range groups {
 		ids[i] = g.ID
 	}
-	hourly, err := s.Store.ErrorHourly(r.Context(), ids, now)
+	hourly, err := s.Store.ErrorHourly(ctx, ids, now)
 	if err != nil {
 		return nil, err
 	}
