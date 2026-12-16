@@ -19,6 +19,10 @@ Grafana/Prometheus stack instead of replacing it.
 - **Actions**: named actions configured in `agent.json` (restart a service, run
   a maintenance command) run from the UI with a confirmation. Off unless the
   agent config defines them.
+- **MCP**: stateless, read-only Streamable HTTP server at `/mcp` over HTTPS,
+  authenticated with bearer API tokens (`didban token create`), exposing 9
+  read-only tools for coding agents to inspect fleet health, errors, logs,
+  performance, PostgreSQL/backups, and alerts.
 
 ## Documentation
 
@@ -35,7 +39,8 @@ One Go binary with two modes, plus Loki:
 - **hub**: a container that polls agents, stores metrics and errors in SQLite,
   pushes logs to Loki, and serves the embedded React UI over TLS.
 - `didban keys init` creates the CA and certificates; `didban user set-password`
-  sets the single admin password.
+  sets the single admin password; `didban token` manages bearer API tokens for
+  `/mcp`.
 
 The full design is in
 [docs/superpowers/specs/2026-11-27-didban-design.md](docs/superpowers/specs/2026-11-27-didban-design.md).
