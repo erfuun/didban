@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1: build the UI. web/embed.go embeds web/dist into the Go binary.
-FROM oven/bun:1.4 AS web
+FROM oven/bun:1.5 AS web
 WORKDIR /web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
